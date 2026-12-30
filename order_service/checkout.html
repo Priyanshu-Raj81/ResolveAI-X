@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test checkout · ResolveAI-X</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin:0; background:#f3f6fa; color:#142037; font:16px/1.5 "Segoe UI",system-ui,sans-serif }
+    main { width:min(960px, 91%); margin:0 auto 40px }
+    header, .row { display:flex; align-items:center; justify-content:space-between; gap:12px }
+    header { padding:24px 0; border-bottom:1px solid #d8dfeb }
+    strong { display:flex; align-items:center; gap:10px; font-size:19px; letter-spacing:-.6px }
+    small { color:#50627a; font-weight:500 }
+    h1 { margin:6vh 0 6px; font-size:clamp(32px,5vw,46px); line-height:1.15; letter-spacing:-1.7px }
+    p { color:#54647c; margin:0 0 28px }
+    .grid { display:grid; grid-template-columns: 1fr 1.16fr; gap:20px }
+    form, section { min-width:0; border-radius:18px; padding:clamp(20px,3vw,32px) }
+    form { background:white; border:1px solid #dce3ed; box-shadow:0 6px 14px #14203706 }
+    label, h2 { font-weight:600; font-size:16px; margin:0 }
+    input, select, button { font:inherit; border-radius:9px; width:100%; padding:12px 14px }
+    input, select { border:1px solid #bcc9dc; margin:8px 0 22px; background:white; color:inherit }
+    output { font-weight:600; color:#2457cf }
+    button { background:#285ce4; color:white; border:0; margin-top:6px; cursor:pointer; font-weight:600 }
+    button:hover { background:#1646c9 }
+    button:disabled { opacity:.65 }
+    section { background:#122039; color:white; display:flex; flex-direction:column }
+    .flow { color:#b2c4e3; padding-bottom:20px; border-bottom:1px solid #32405a; margin-bottom:22px }
+    .arrow { color:#79a3ff; margin:0 12px }
+    #code { font:14px Consolas,monospace; color:#bdd1ff }
+    #result { font-weight:600; font-size:19px }
+    .good { color:#70e4c0 }
+    .error { color:#ffbb91 }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.65 Consolas,monospace; margin:12px 0 0; color:#c3d4ef }
+    @media(max-width:760px) { .grid { grid-template-columns:1fr } section { min-height:210px } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#285ce4"/>
+      <path d="M8 22V10h10a4 4 0 0 1 0 8h-5l9 6" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round"/>
+    </svg>ResolveAI-X</strong>
+    <small>Local sandbox</small>
+  </header>
+  <h1>Test checkout</h1>
+  <p>Send a synthetic order through both services. No real money moves.</p>
+  <div class="grid">
+    <form>
+      <div class="row"><label for="amount">Amount in paise</label><output id="rupees" for="amount"></output></div>
+      <input id="amount" type="number" min="1" max="10000000" step="1" required value="12500">
+      <label for="scenario">Payment simulation</label>
+      <select id="scenario">
+        <option value="approve">Approve payment</option>
+        <option value="decline">Decline payment</option>
+      </select>
+      <button type="submit">Submit test order <span aria-hidden="true"> →</span></button>
+    </form>
+    <section aria-live="polite">
+      <div class="row flow"><h2>Order<span class="arrow">→</span>Payment</h2><span id="code"></span></div>
+      <div id="result">Waiting for an order</div>
+      <pre id="details">The payment response will appear here.</pre>
+    </section>
+  </div>
+</main>
+<script>
+  const form = document.querySelector("form");
+  const button = form.querySelector("button");
+  const amount = document.querySelector("#amount");
+  const scenario = document.querySelector("#scenario");
+  const result = document.querySelector("#result");
+  const details = document.querySelector("#details");
+  const code = document.querySelector("#code");
+  function showAmount() {
+    const digits = String(amount.valueAsNumber).padStart(3, "0");
+    document.querySelector("#rupees").textContent = amount.validity.valid
+      ? "₹" + digits.slice(0, -2) + "." + digits.slice(-2) : "";
+  }
+  amount.addEventListener("input", showAmount);
+  showAmount();
+
+  let pendingId;
+  form.addEventListener("input", () => { pendingId = null; });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    pendingId ??= crypto.randomUUID();
+    const payload = {order_id: pendingId, amount_paise: amount.valueAsNumber, scenario: scenario.value};
+    button.disabled = amount.disabled = scenario.disabled = true;
+    result.className = "";
+    result.textContent = "Contacting services…";
+    code.textContent = details.textContent = "";
+    try {
+      const response = await fetch("/orders", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      code.textContent = "HTTP " + response.status;
+      const data = await response.json();
+      if (data.payment) {
+        pendingId = null;
+        result.className = response.ok ? "good" : "error";
+        result.textContent = response.ok ? "Order confirmed" : "Payment declined";
+        details.textContent = "Both services responded.\n\n" + JSON.stringify(data.payment, null, 2);
+      } else {
+        result.className = "error";
+        result.textContent = "Order not confirmed";
+        details.textContent = data.detail;
+      }
+    } catch {
+      result.className = "error";
+      result.textContent = "No usable order response";
+      details.textContent = "Check the Order service and try again.";
+    } finally {
+      button.disabled = amount.disabled = scenario.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

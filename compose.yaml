@@ -1,0 +1,29 @@
+name: resolveai-x
+
+x-api: &api
+  build: .
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 5
+    start_period: 10s
+
+services:
+  payment:
+    <<: *api
+    command: ["payment_service.main:app"]
+    ports:
+      - "127.0.0.1:${PAYMENT_PORT:-8101}:8000"
+
+  order:
+    <<: *api
+    command: ["order_service.main:app"]
+    ports:
+      - "127.0.0.1:${ORDER_PORT:-8100}:8000"
+    environment:
+      PAYMENT_SERVICE_URL: http://payment:8000
+      PAYMENT_TIMEOUT_SECONDS: ${PAYMENT_TIMEOUT_SECONDS:-3}
+    depends_on:
+      payment:
+        condition: service_healthy

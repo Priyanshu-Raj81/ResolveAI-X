@@ -1,0 +1,11 @@
+# Only ship runtime code and the dependency list to the builder.
+**
+!requirements.txt
+!checkout.py
+!payment_service/
+payment_service/**
+!payment_service/*.py
+!order_service/
+order_service/**
+!order_service/*.py
+!order_service/checkout.html
