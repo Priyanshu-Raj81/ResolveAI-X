@@ -15,8 +15,9 @@ in isolation. The goal is bounded autonomy. A separate policy component
 will decide whether a specific action may run. Recovery must be measured
 from the customer's order path as well as from service health.
 
-Phase 0 covers planning and developer setup only. Everything below describes
-proposed work. See [project status](PROJECT_STATUS.md) for actual results.
+Phase 1 implements the two synthetic services. The target architecture below
+includes future work. Storage, caching and cache-miss tests are deferred
+until separately requested. See [project status](PROJECT_STATUS.md) for results.
 
 ## Objectives and distinguishing features
 
@@ -106,7 +107,7 @@ when the next phase is requested.
 | Phase | Deliverable | Evidence required to finish |
 | --- | --- | --- |
 | 0. Initialization | Local Git, Python environment, Ruff, plan and working agreements | Verify isolated Python and dependencies, check ignore rules and documentation, review and commit the intended files |
-| 1. Checkout baseline | Local Order and Payment services, PostgreSQL and Redis with synthetic data | From a clean project stack, place an order, retry it without a duplicate charge, test a declined payment, and verify cache misses preserve correctness |
+| 1. Checkout baseline | Local Order and Payment APIs, temporary checkout and Docker Compose | Place a synthetic order, retry with the same ID, exercise decline and validation, and verify controlled responses to failures, timeouts and invalid replies |
 | 2. Observability | Correlated logs, metrics, traces, dependency graph and detection | Inject a reversible payment delay, follow one order across services, detect the incident and observe the alert clear after reset |
 | 3. Investigation | Read-only LangGraph workflow, curated RAG and competing hypotheses | Replay two incidents with similar symptoms, cite supporting and conflicting evidence, and abstain on an incomplete trace |
 | 4. Experimentation | Isolated lab and risk decisions | Compare control and candidate runs, reject a harmful candidate and demonstrate that the original sandbox is unchanged |

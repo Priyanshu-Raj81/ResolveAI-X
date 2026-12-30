@@ -1,73 +1,72 @@
 # ResolveAI-X
 
-ResolveAI-X is a student project for investigating IT incidents in a local
-checkout system. The proposed workflow compares likely causes, tests a fix
-in isolation, checks permissions and measures whether orders recover.
+ResolveAI-X is a student project for investigating IT incidents. Phase 1
+provides a working synthetic checkout for future monitoring experiments.
+The Order API calls the Payment API over HTTP and confirms an order only
+after checking the reply. No real payment provider, customer data, database,
+cache or AI agent is involved.
 
-**Phase 0 covers developer setup and planning.** There is no application to
-start yet. Docker, database access, API keys and Node.js are unnecessary for
-these checks.
+## Run locally with Docker Compose
 
-## Use the prepared Windows workspace
-
-In VS Code, run **Python: Select Interpreter** and choose
-`.venv\Scripts\python.exe`. Run these PowerShell commands at the repository
-root. They work without activating the environment.
+From the repository root in Windows PowerShell, with Docker Desktop running:
 
 ```powershell
-.\.venv\Scripts\python.exe --version
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\ruff.exe check .
-.\.venv\Scripts\ruff.exe format --check .
-git status --short --branch
+docker compose up --build -d --wait
+docker compose ps
 ```
 
-Ruff may report that it found no Python files during Phase 0. To exercise
-the linter and formatter without creating source files, use a sample on
-standard input.
+Open [Test checkout](http://127.0.0.1:8100/). Submit **12500** paise
+(INR 125.00) with **Approve payment**. Look for HTTP 201, a confirmed order
+and a paid payment with IDs. Select **Decline payment** for HTTP 402. Both
+results demonstrate a round trip through the two services.
 
-```powershell
-'print("Phase 0")' | .\.venv\Scripts\ruff.exe check --stdin-filename smoke.py -
-'print("Phase 0")' | .\.venv\Scripts\ruff.exe format --check --stdin-filename smoke.py -
-```
+- [Order API docs](http://127.0.0.1:8100/docs) and [health](http://127.0.0.1:8100/health)
+- [Payment API docs](http://127.0.0.1:8101/docs) and [health](http://127.0.0.1:8101/health)
 
-## Set up a fresh checkout on Windows
+Stop the project with `docker compose down`. The demo keeps recent payment
+results in memory only. Never enter real financial details.
 
-Use Git and Python 3.12. With a registered 3.12 interpreter, create an
-environment once using `py -3.12 -m venv .venv`.
+## Run locally with Python 3.12
 
-If the launcher cannot find 3.12, the following alternative uses an existing
-`uv` installation to keep Python inside the workspace. This is how the
-current machine was set up.
+Use this option with the Compose stack stopped. In a fresh checkout with a
+registered Python 3.12, run `py -3.12 -m venv .venv` once. The prepared
+workspace already has this environment. In VS Code select
+`.venv\Scripts\python.exe` as the interpreter.
 
-```powershell
-uv --no-cache python install 3.12 --install-dir .python-runtime --no-bin --no-registry
-$python = Get-ChildItem '.python-runtime\cpython-3.12.*\python.exe' | Select-Object -First 1
-& $python.FullName -m venv .venv
-```
-
-Keep `.python-runtime` in place while the virtual environment uses it. After
-creating the environment by either route, install the development tools and
-run the checks above.
+In PowerShell terminal 1, from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn payment_service.main:app --host 127.0.0.1 --port 8101
 ```
 
-## Repository guide
+In terminal 2, from the same directory:
 
-| File | Purpose |
-| --- | --- |
-| [PROJECT_PLAN.md](PROJECT_PLAN.md) | Problem, architecture diagram, proposed stack, roadmap and acceptance criteria |
-| [PROJECT_STATUS.md](PROJECT_STATUS.md) | Verified setup, checks, limitations and next milestone |
-| [AGENTS.md](AGENTS.md) | Coding, testing, communication and safety rules |
-| [CHANGELOG.md](CHANGELOG.md) | History of project changes |
-| [pyproject.toml](pyproject.toml) | Shared Ruff lint and format settings |
-| [requirements.txt](requirements.txt) | Runtime dependency list, currently empty |
-| [requirements-dev.txt](requirements-dev.txt) | Runtime requirements plus pinned development tools |
-| [.env.example](.env.example) | Safe configuration template for future settings |
-| [.gitignore](.gitignore) | Exclusions for environments, local settings, keys and caches |
+```powershell
+$env:PAYMENT_SERVICE_URL = "http://127.0.0.1:8101"
+$env:PAYMENT_TIMEOUT_SECONDS = "3"
+.\.venv\Scripts\python.exe -m uvicorn order_service.main:app --host 127.0.0.1 --port 8100
+```
 
-Do not put credentials in the template. No local `.env` file is required.
-Add architecture, development, decision and testing subfolders under
-`docs/` when the first documents for those topics are needed.
+Open the checkout link above. Press **Ctrl+C** in each terminal to stop.
+See the [Phase 1 guide](docs/development/phase_01.md) for the local Python
+fallback, settings, retry rules, examples and error codes.
+
+## Verify
+
+The tests start their own loopback servers on free ports. Running the Compose
+stack is optional for these checks.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+```
+
+## Project references
+
+- [Project plan](PROJECT_PLAN.md) and [current status](PROJECT_STATUS.md)
+- [Contributor instructions](AGENTS.md) and [changelog](CHANGELOG.md)
+- [Configuration template](.env.example), [runtime dependencies](requirements.txt)
+  and [development tools](requirements-dev.txt)

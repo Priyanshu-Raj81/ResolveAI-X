@@ -1,67 +1,55 @@
 # Project status
 
-**2026-12-30 | Phase 0 complete | Initialization and planning**
+**2026-12-30 | Phase 1 complete | Microservices and backend development**
 
-## Completed
+## Delivered
 
-- Inspected the empty workspace. No previous Git history, user changes,
-  proposal or execution plan was present. Used the supplied project brief.
-- Initialized Git on `main` using the existing identity. No remote configured.
-- Installed Python locally under `.python-runtime/`, created `.venv/` and
-  installed Ruff. Neither directory belongs in version control.
-- Documented the proposed architecture, milestones, security requirements,
-  acceptance checks and contributor rules.
+- Local synthetic checkout with Order and Payment APIs, version 0.1.0.
+  Source and tests committed in `21dce07`. See the [README](README.md)
+  and [development guide](docs/development/phase_01.md) to run the demo.
+- Strict integer paise, simulated approval and decline, bounded retry history,
+  configurable HTTPX timeouts and validated downstream results.
+- Temporary HTML interface, API docs, application logs and health endpoints.
+  Docker Compose binds Order to 127.0.0.1:8100 and Payment to 127.0.0.1:8101.
+- Updated [roadmap](PROJECT_PLAN.md) to reflect the requested phase boundary.
+  PostgreSQL and Redis are deferred. No existing database was used.
 
-## Files created
+## Files and environment
 
-- Guidance and history: [README.md](README.md), [AGENTS.md](AGENTS.md),
-  [PROJECT_PLAN.md](PROJECT_PLAN.md), [PROJECT_STATUS.md](PROJECT_STATUS.md)
-  and [CHANGELOG.md](CHANGELOG.md).
-- Configuration: [.gitignore](.gitignore), [.env.example](.env.example),
-  [pyproject.toml](pyproject.toml), [requirements.txt](requirements.txt)
-  and [requirements-dev.txt](requirements-dev.txt).
-
-## Installed technologies and resources
-
-Snapshot from this Windows 11 Home machine. Available memory changes with load.
-
-| Scope | Observation |
+| Area | Files or versions |
 | --- | --- |
-| Project | CPython 3.12.12, pip 25.0.1 and Ruff 0.17.8. No application dependencies |
-| Existing Python tools | Launcher lists 3.14 and 3.11. Python 3.14.2 and pip 26.1.2 detected. uv 0.9.26 also found a managed Python 3.13.11 |
-| Version control | Git 2.51.0.windows.1, identity configured |
-| Containers | Docker CLI and local engine 29.1.3, Compose v5.0.0-desktop.1 |
-| PostgreSQL | Existing running container using `postgres:16-alpine`. No native service or PostgreSQL commands detected on PATH. Database connectivity untested |
-| Frontend tools | Node.js v22.18.0 and npm 10.9.3 |
-| Hardware | Intel Core i5-1135G7, 4 cores, 8 logical processors. 7.70 GiB usable RAM, about 0.55 GiB available. About 85.7 GiB free on C drive |
+| APIs | [Shared contracts](checkout.py), [Order](order_service/main.py), [Payment](payment_service/main.py), package initializers and [checkout](order_service/checkout.html) |
+| Containers | [Dockerfile](Dockerfile), [Compose](compose.yaml), [.dockerignore](.dockerignore) |
+| Configuration | [.env.example](.env.example), [.gitignore](.gitignore), [runtime](requirements.txt) and [development](requirements-dev.txt) dependencies |
+| Tests | [Isolated cases](tests/test_services.py) and [loopback HTTP](tests/test_live.py) |
+| Python | Project-local Python 3.12.12, pip 25.0.1, FastAPI 0.170.7, Pydantic 2.14.4, HTTPX 0.28.1, Uvicorn 0.58.0 |
+| Tools | pytest 9.2.0, Ruff 0.17.8, Docker Engine 29.1.3 and Compose v5.0.0-desktop.1 |
 
-## Checks executed
+## Verification
 
-| Check | Result |
-| --- | --- |
-| Interpreter and TOML assertions | Python 3.12 runs from this project's isolated environment. Ruff targets 3.12 |
-| Offline install from requirements and `pip check` | Pinned development package satisfied, no broken dependencies |
-| `ruff check .` and `ruff format --check .` | Passed for the setup files present |
-| Ruff samples on standard input | Valid sample passed. Unused import produced the expected F401. Formatter converted `x=1` to `x = 1` |
-| Git exclusions | Local environment files, runtime, virtual environment, caches and sample key ignored. Template visible |
-| Documentation and Git | Checked internal links, fenced blocks, Mermaid structure, intended file list and staged whitespace |
+- `python -m pytest -q` in the project environment passed **48 tests**.
+  The 46 isolated cases cover validation, downstream failures, response
+  integrity, settings and replay. Two loopback tests start real Uvicorn
+  servers for checkout and a stalled payment connection for HTTP 504.
+- `pip check`, Ruff lint and formatting checks passed.
+- Docker Compose configuration, build and startup passed. Both services
+  became healthy. An early HTTP probe disconnected during startup. Repeating
+  after the health checks passed verified both health endpoints, API docs,
+  OpenAPI error schemas, checkout HTML, payment and order creation (201),
+  identical replay (200), changed replay (409), decline (402) and validation
+  failures (422). The PowerShell retry example returned the same payment ID.
+- Chrome displayed INR 125.00 for 12500 paise. Submitting the form showed
+  HTTP 201, a confirmed order and a paid payment response.
+- HTTP 502 and 503 cases were simulated using isolated HTTPX transports.
+  No production systems, real payment credentials or paid APIs were used.
 
-There is no application code yet. No service, incident, recovery or security
-tests ran. The diagram was checked as text, without rendering.
+## Limits and pending work
 
-## Known issues and pending work
-
-- Bare `python` resolves to a Windows Store alias on this machine. Use the
-  explicit interpreter path in the [setup guide](README.md).
-- Free RAM was low. Check again before running a stack. Start with the
-  smallest set of services needed for the current test.
-- Leave the existing PostgreSQL container alone. Choose separate project
-  names, volumes and ports before starting a new local stack.
-- No paid APIs, application services or infrastructure were provisioned.
-
-## Next milestone
-
-Phase 1 is pending. Define the Order and Payment contracts, local data
-ownership and synthetic checkout scenarios. Then build the isolated baseline
-and verify order success, safe retries, payment decline and cache misses.
-See the [phase acceptance criteria](PROJECT_PLAN.md).
+- Use the explicit virtual environment path on this Windows machine. Bare
+  `python` previously resolved to a Store alias. Ports 8000 and 8001 were busy.
+- One Payment worker retains 1,000 distinct order IDs in memory. Restart or
+  eviction clears retry protection for affected IDs. There is no persistence.
+- The laptop has about 7.7 GiB usable RAM. Stop the stack with
+  `docker compose down` when idle. Leave unrelated containers untouched.
+- The next planned milestone is observability and incident detection. It
+  has not started. Persistence and caching await separate scope approval.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-30 | Phase 1 | 0.1.0
+
+- Added FastAPI Order and Payment services for synthetic checkout with
+  integer paise, simulated declines and bounded in-memory retry handling.
+- Added HTTPX communication, timeouts, response validation and controlled
+  errors. Documented the error format in both OpenAPI schemas.
+- Added a local checkout page, localhost-only Docker Compose setup,
+  health checks and Windows PowerShell instructions.
+- Added 46 isolated tests and two loopback HTTP tests. Verified both
+  containers and submitted a synthetic order in Chrome.
+- Deferred database and cache work to keep Phase 1 limited to the two APIs.
+
 ## 2026-12-30 | Phase 0
 
 - Initialized a local Git repository and documented the project scope,
