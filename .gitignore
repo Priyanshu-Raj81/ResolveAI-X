@@ -1,0 +1,29 @@
+# Local Python installations and environments
+.python-runtime/
+.venv/
+venv/
+
+# Generated Python files and development caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Machine-specific settings and sensitive files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.log
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
