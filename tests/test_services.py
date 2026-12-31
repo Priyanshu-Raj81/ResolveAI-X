@@ -1,4 +1,4 @@
-"""In-process API tests. No external services or ports required."""
+"""In-process HTTP tests using the disposable storage fixture."""
 
 import json
 from contextlib import asynccontextmanager
@@ -12,11 +12,6 @@ from order_service.main import create_app as create_order_app
 from payment_service.main import create_app as create_payment_app
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
 
 
 @pytest.fixture(autouse=True)
@@ -195,8 +190,9 @@ async def test_invalid_response(reply):
 
 
 async def test_declined_order():
-    app = create_order_app(httpx.ASGITransport(app=create_payment_app()))
-    async with api(app) as client:
+    payment = create_payment_app()
+    app = create_order_app(httpx.ASGITransport(app=payment))
+    async with payment.router.lifespan_context(payment), api(app) as client:
         reply = await client.post(
             "/orders", json={"amount_paise": 100, "scenario": "decline"}
         )

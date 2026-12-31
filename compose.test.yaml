@@ -1,0 +1,29 @@
+# Tests use random project names, ephemeral ports and memory-only data.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rx_admin
+      POSTGRES_DB: resolveai_x_test
+      POSTGRES_PASSWORD: ${RX_ADMIN_PASSWORD:?}
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rx_admin", "-d", "resolveai_x_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${RX_REDIS_PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDISCLI_AUTH\""]
+    ports:
+      - "127.0.0.1::6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

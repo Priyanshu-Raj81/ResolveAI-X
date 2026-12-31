@@ -1,20 +1,74 @@
 name: resolveai-x
 
+x-db-settings: &database
+  RX_DB_HOST: db
+  RX_DB_PORT: "5432"
+  RX_DB_CONNECT_TIMEOUT: ${RX_DB_CONNECT_TIMEOUT:-8}
+  RX_DB_NAME: ${RX_DB_NAME:-resolveai_x_db}
+
 x-api: &api
   build: .
   healthcheck:
-    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
-    interval: 5s
-    timeout: 3s
-    retries: 5
-    start_period: 10s
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+    interval: 10s
+    timeout: 6s
+    retries: 6
+    start_period: 15s
 
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rx_admin
+      POSTGRES_PASSWORD: ${RX_ADMIN_PASSWORD:?Run scripts/init_env.py}
+      POSTGRES_DB: ${RX_DB_NAME:-resolveai_x_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${RX_DB_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rx_admin -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${RX_REDIS_PASSWORD:?Run scripts/init_env.py}
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDISCLI_AUTH\""]
+    ports:
+      - "127.0.0.1:${RX_REDIS_PORT:-56379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  migrate:
+    build: .
+    entrypoint: ["python", "-m", "alembic"]
+    command: ["upgrade", "head"]
+    environment:
+      <<: *database
+      RX_ADMIN_PASSWORD: ${RX_ADMIN_PASSWORD:?}
+      RX_ORDER_PASSWORD: ${RX_ORDER_PASSWORD:?}
+      RX_PAYMENT_PASSWORD: ${RX_PAYMENT_PASSWORD:?}
+    depends_on:
+      db:
+        condition: service_healthy
+
   payment:
     <<: *api
     command: ["payment_service.main:app"]
     ports:
       - "127.0.0.1:${PAYMENT_PORT:-8101}:8000"
+    environment:
+      <<: *database
+      RX_PAYMENT_PASSWORD: ${RX_PAYMENT_PASSWORD:?}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   order:
     <<: *api
@@ -22,8 +76,17 @@ services:
     ports:
       - "127.0.0.1:${ORDER_PORT:-8100}:8000"
     environment:
+      <<: *database
+      RX_ORDER_PASSWORD: ${RX_ORDER_PASSWORD:?}
+      RX_REDIS_HOST: redis
+      RX_REDIS_PORT: "6379"
+      RX_REDIS_PASSWORD: ${RX_REDIS_PASSWORD:?}
+      RX_CACHE_TTL: ${RX_CACHE_TTL:-30}
       PAYMENT_SERVICE_URL: http://payment:8000
       PAYMENT_TIMEOUT_SECONDS: ${PAYMENT_TIMEOUT_SECONDS:-3}
     depends_on:
       payment:
         condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,7 +1,16 @@
-# Only ship runtime code and the dependency list to the builder.
 **
 !requirements.txt
 !checkout.py
+!alembic.ini
+!storage/
+storage/**
+!storage/*.py
+!migrations/
+migrations/**
+!migrations/env.py
+!migrations/versions/
+migrations/versions/**
+!migrations/versions/*.py
 !payment_service/
 payment_service/**
 !payment_service/*.py

@@ -1,14 +1,17 @@
 """Contracts shared by both sides of the synthetic checkout API."""
 
 from typing import Annotated, Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from fastapi import Request
+from fastapi import Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+IdempotencyKey = Annotated[
+    str | None, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+]
 Paise = Annotated[int, Field(strict=True, gt=0, le=10_000_000)]
 
 
@@ -18,6 +21,12 @@ class CheckoutRequest(BaseModel):
     order_id: UUID = Field(default_factory=uuid4)
     amount_paise: Paise
     scenario: Literal["approve", "decline"] = "approve"
+
+    def bind_key(self, key: str | None, service: str) -> str:
+        """Give key-only retries a stable order ID even after a lost response."""
+        if key and "order_id" not in self.model_fields_set:
+            self.order_id = uuid5(NAMESPACE_URL, f"resolveai-x/{service}/{key}")
+        return key or str(self.order_id)
 
 
 class PaymentResult(BaseModel):
@@ -47,6 +56,7 @@ async def invalid_request(
         status_code=422,
         content={
             "detail": "Use integer amount_paise from 1 to 10000000, an optional "
-            "UUID order_id and optional scenario approve or decline only."
+            "UUID order_id and optional scenario approve or decline only. "
+            "Use 1-128 letters, digits, dot, colon, dash or underscore for Idempotency-Key."
         },
     )
