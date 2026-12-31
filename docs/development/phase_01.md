@@ -1,5 +1,8 @@
 # Phase 1 | Synthetic checkout
 
+> Historical guide for version 0.1.0. Follow the [Phase 2 guide](phase_02.md)
+> for current setup, persistent retries and tests.
+
 ## What runs
 
 ```text

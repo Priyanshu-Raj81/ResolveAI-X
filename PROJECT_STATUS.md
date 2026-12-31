@@ -1,55 +1,67 @@
 # Project status
 
-**2026-12-30 | Phase 1 complete | Microservices and backend development**
+**2026-12-31 | Phase 2 complete | PostgreSQL and Redis | Version 0.2.0**
 
-## Delivered
+## Current implementation
 
-- Local synthetic checkout with Order and Payment APIs, version 0.1.0.
-  Source and tests committed in `21dce07`. See the [README](README.md)
-  and [development guide](docs/development/phase_01.md) to run the demo.
-- Strict integer paise, simulated approval and decline, bounded retry history,
-  configurable HTTPX timeouts and validated downstream results.
-- Temporary HTML interface, API docs, application logs and health endpoints.
-  Docker Compose binds Order to 127.0.0.1:8100 and Payment to 127.0.0.1:8101.
-- Updated [roadmap](PROJECT_PLAN.md) to reflect the requested phase boundary.
-  PostgreSQL and Redis are deferred. No existing database was used.
+- Preserved the [checkout](order_service/checkout.html) and Phase 1 API
+  contracts. Added durable Order and Payment records, retry keys, explicit
+  reconciliation and separate dependency readiness endpoints.
+- Dedicated PostgreSQL 16 database `resolveai_x_db`, Docker volume
+  `resolveai-x_pgdata` and Redis 7. Use only this project's [Compose file](compose.yaml)
+  and generated local configuration. No other project's database is needed.
+- Python 3.12.12 environment with SQLAlchemy 2.0.59, Psycopg 3.3.11,
+  Alembic 1.20.1, Pydantic Settings 2.16.4 and redis-py 7.4.1.
+  [Runtime dependencies](requirements.txt) and [developer tools](requirements-dev.txt)
+  are installed in the project virtual environment.
 
-## Files and environment
+## Where to start
 
-| Area | Files or versions |
+| Area | Reference |
 | --- | --- |
-| APIs | [Shared contracts](checkout.py), [Order](order_service/main.py), [Payment](payment_service/main.py), package initializers and [checkout](order_service/checkout.html) |
-| Containers | [Dockerfile](Dockerfile), [Compose](compose.yaml), [.dockerignore](.dockerignore) |
-| Configuration | [.env.example](.env.example), [.gitignore](.gitignore), [runtime](requirements.txt) and [development](requirements-dev.txt) dependencies |
-| Tests | [Isolated cases](tests/test_services.py) and [loopback HTTP](tests/test_live.py) |
-| Python | Project-local Python 3.12.12, pip 25.0.1, FastAPI 0.170.7, Pydantic 2.14.4, HTTPX 0.28.1, Uvicorn 0.58.0 |
-| Tools | pytest 9.2.0, Ruff 0.17.8, Docker Engine 29.1.3 and Compose v5.0.0-desktop.1 |
+| Windows startup and shutdown | [README](README.md) |
+| Credentials, migrations, seed and recovery | [Phase 2 guide](docs/development/phase_02.md) |
+| ER diagram and service boundaries | [Database architecture](docs/architecture/database.md) |
+| Pool and data model | [Database](storage/database.py), [ORM tables](storage/models.py), [initial migration](migrations/versions/0001_checkout.py) |
+| Order | [Routes](order_service/main.py), [transactions](order_service/store.py), [cache](order_service/cache.py) |
+| Payment | [Payment simulation](payment_service/main.py) |
+| Tests | [Temporary services](tests/conftest.py), [API cases](tests/test_services.py), [live HTTP](tests/test_live.py), [storage](tests/test_storage.py) |
 
 ## Verification
 
-- `python -m pytest -q` in the project environment passed **48 tests**.
-  The 46 isolated cases cover validation, downstream failures, response
-  integrity, settings and replay. Two loopback tests start real Uvicorn
-  servers for checkout and a stalled payment connection for HTTP 504.
-- `pip check`, Ruff lint and formatting checks passed.
-- Docker Compose configuration, build and startup passed. Both services
-  became healthy. An early HTTP probe disconnected during startup. Repeating
-  after the health checks passed verified both health endpoints, API docs,
-  OpenAPI error schemas, checkout HTML, payment and order creation (201),
-  identical replay (200), changed replay (409), decline (402) and validation
-  failures (422). The PowerShell retry example returned the same payment ID.
-- Chrome displayed INR 125.00 for 12500 paise. Submitting the form showed
-  HTTP 201, a confirmed order and a paid payment response.
-- HTTP 502 and 503 cases were simulated using isolated HTTPX transports.
-  No production systems, real payment credentials or paid APIs were used.
+- Alembic upgraded the new project database to `0001_checkout`. Alembic
+  check reported no pending schema changes. Docker marked the four running
+  services healthy and the one-shot migration exited successfully.
+- Both processes served HTTP 200 from health and readiness. An actual seed
+  request returned 504 after Payment committed. PostgreSQL showed an
+  uncertain order and paid payment. Reconciliation returned 200 with the
+  original payment ID. Repeated seeding left exactly two orders, two keys
+  and two matching payments, one approved and one declined.
+- The counts endpoint returned a cache miss followed by a hit with identical
+  counts. Redis holds only a temporary aggregate.
+- The first 58 tests passed with a pytest cache permission warning. Moved
+  pytest state to the ignored .pytest_tmp directory. An added direct
+  concurrency test then received 503 on six simultaneous requests. Increased
+  the connection timeout from 2 to 8 seconds, made it configurable and
+  added sanitized database error logging. The original cause is unconfirmed.
 
-## Limits and pending work
+- Final run of `python -m pytest -q --tb=short --durations=4` on a fresh
+  isolated project passed all 60 tests in 96.00 seconds with no warnings.
+  Both six-request duplicate tests passed. Coverage includes rollback, pool
+  cleanup, table ownership, Redis failure, TTL, invalidation, database outage,
+  lost responses and a failed Order write after Payment committed.
+- Ruff lint, format and pip dependency checks passed. Implementation commit
+  `9b84db2` includes the storage layers, Compose setup and automated tests.
 
-- Use the explicit virtual environment path on this Windows machine. Bare
-  `python` previously resolved to a Store alias. Ports 8000 and 8001 were busy.
-- One Payment worker retains 1,000 distinct order IDs in memory. Restart or
-  eviction clears retry protection for affected IDs. There is no persistence.
-- The laptop has about 7.7 GiB usable RAM. Stop the stack with
-  `docker compose down` when idle. Leave unrelated containers untouched.
-- The next planned milestone is observability and incident detection. It
-  has not started. Persistence and caching await separate scope approval.
+## Operating limits
+
+- The machine had under 500 MiB free during a loaded run. Allow Docker
+  time to start. Use the explicit .venv interpreter on Windows. Avoid
+  unrelated workloads while running the full suite.
+- Reconciliation is explicit or triggered by a matching retry. No background
+  worker runs. Keep the same order ID or key until the outcome is known.
+  Without either identifier a lost response cannot be reliably replayed.
+- Aggregate counts can lag until TTL expiry. Individual orders come from
+  PostgreSQL. Keep .env private and paired with the project volume.
+- The [roadmap](PROJECT_PLAN.md) places observability in Phase 3.
+  No monitoring or AI features were started.

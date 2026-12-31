@@ -15,9 +15,9 @@ in isolation. The goal is bounded autonomy. A separate policy component
 will decide whether a specific action may run. Recovery must be measured
 from the customer's order path as well as from service health.
 
-Phase 1 implements the two synthetic services. The target architecture below
-includes future work. Storage, caching and cache-miss tests are deferred
-until separately requested. See [project status](PROJECT_STATUS.md) for results.
+Phase 2 adds persistent PostgreSQL storage, replay-safe checkout and Redis
+operational counts to the Phase 1 APIs. See the [database diagram](docs/architecture/database.md)
+and [project status](PROJECT_STATUS.md). The rest of the architecture describes future work.
 
 ## Objectives and distinguishing features
 
@@ -108,13 +108,14 @@ when the next phase is requested.
 | --- | --- | --- |
 | 0. Initialization | Local Git, Python environment, Ruff, plan and working agreements | Verify isolated Python and dependencies, check ignore rules and documentation, review and commit the intended files |
 | 1. Checkout baseline | Local Order and Payment APIs, temporary checkout and Docker Compose | Place a synthetic order, retry with the same ID, exercise decline and validation, and verify controlled responses to failures, timeouts and invalid replies |
-| 2. Observability | Correlated logs, metrics, traces, dependency graph and detection | Inject a reversible payment delay, follow one order across services, detect the incident and observe the alert clear after reset |
-| 3. Investigation | Read-only LangGraph workflow, curated RAG and competing hypotheses | Replay two incidents with similar symptoms, cite supporting and conflicting evidence, and abstain on an incomplete trace |
-| 4. Experimentation | Isolated lab and risk decisions | Compare control and candidate runs, reject a harmful candidate and demonstrate that the original sandbox is unchanged |
-| 5. Controlled action | Independent gateway, approval, restricted execution and audit | Deny missing, expired, changed and replayed requests. Execute a permitted action once and demonstrate authorized rollback |
-| 6. Recovery and memory | Independent verifier and searchable outcome history | Check service and end-to-end signals over a defined window. Keep an incident open on regression and retrieve both failed and successful outcomes |
-| 7. Dashboard | React incident timeline and approval interface | Trace a decision from alert through recovery and show that an unauthorized viewer cannot approve |
-| 8. Evaluation | ResolveBench and ResolveShield reports | Replay versioned fixtures with known ground truth, publish per-case outcomes and compare with a fixed baseline |
+| 2. PostgreSQL and Redis | Service-owned records, migrations, idempotency and optional operational caching | Verify concurrent retries, reconciliation after a lost reply, rollback, readiness and cache fallback on disposable infrastructure |
+| 3. Observability | Correlated logs, metrics, traces, dependency graph and detection | Inject a reversible payment delay, follow one order across services, detect the incident and observe the alert clear after reset |
+| 4. Investigation | Read-only LangGraph workflow, curated RAG and competing hypotheses | Replay two incidents with similar symptoms, cite supporting and conflicting evidence, and abstain on an incomplete trace |
+| 5. Experimentation | Isolated lab and risk decisions | Compare control and candidate runs, reject a harmful candidate and demonstrate that the original sandbox is unchanged |
+| 6. Controlled action | Independent gateway, approval, restricted execution and audit | Deny missing, expired, changed and replayed requests. Execute a permitted action once and demonstrate authorized rollback |
+| 7. Recovery and memory | Independent verifier and searchable outcome history | Check service and end-to-end signals over a defined window. Keep an incident open on regression and retrieve both failed and successful outcomes |
+| 8. Dashboard | React incident timeline and approval interface | Trace a decision from alert through recovery and show that an unauthorized viewer cannot approve |
+| 9. Evaluation | ResolveBench and ResolveShield reports | Replay versioned fixtures with known ground truth, publish per-case outcomes and compare with a fixed baseline |
 
 ## Security requirements
 

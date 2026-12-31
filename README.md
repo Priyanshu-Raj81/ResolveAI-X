@@ -1,16 +1,18 @@
 # ResolveAI-X
 
-ResolveAI-X is a student project for investigating IT incidents. Phase 1
+ResolveAI-X is a student project for investigating IT incidents. Phase 2
 provides a working synthetic checkout for future monitoring experiments.
 The Order API calls the Payment API over HTTP and confirms an order only
-after checking the reply. No real payment provider, customer data, database,
-cache or AI agent is involved.
+after checking the reply. PostgreSQL stores synthetic orders, payment results
+and retry keys. Redis caches aggregate order counts. No real payment provider,
+customer data or AI agent is involved.
 
 ## Run locally with Docker Compose
 
 From the repository root in Windows PowerShell, with Docker Desktop running:
 
 ```powershell
+if (-not (Test-Path .env)) { .\.venv\Scripts\python.exe scripts\init_env.py }
 docker compose up --build -d --wait
 docker compose ps
 ```
@@ -23,12 +25,20 @@ results demonstrate a round trip through the two services.
 - [Order API docs](http://127.0.0.1:8100/docs) and [health](http://127.0.0.1:8100/health)
 - [Payment API docs](http://127.0.0.1:8101/docs) and [health](http://127.0.0.1:8101/health)
 
-Stop the project with `docker compose down`. The demo keeps recent payment
-results in memory only. Never enter real financial details.
+Check [Order readiness](http://127.0.0.1:8100/ready),
+[Payment readiness](http://127.0.0.1:8101/ready) and
+[status counts](http://127.0.0.1:8100/operations/order-counts).
+On a fresh checkout without a virtual environment, use
+`py -3.12 scripts/init_env.py` once before Compose. The script needs only
+Python. Keep the generated `.env` private and retain it with your local volume.
+
+Stop with `docker compose down`. PostgreSQL keeps data in the project volume.
+Never enter financial details. See the [Phase 2 guide](docs/development/phase_02.md)
+for migrations, test data, idempotency and recovery.
 
 ## Run locally with Python 3.12
 
-Use this option with the Compose stack stopped. In a fresh checkout with a
+Stop the Compose API containers with `docker compose down` first. In a fresh checkout with a
 registered Python 3.12, run `py -3.12 -m venv .venv` once. The prepared
 workspace already has this environment. In VS Code select
 `.venv\Scripts\python.exe` as the interpreter.
@@ -37,6 +47,9 @@ In PowerShell terminal 1, from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+if (-not (Test-Path .env)) { .\.venv\Scripts\python.exe scripts\init_env.py }
+docker compose up -d --wait db redis
+.\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m uvicorn payment_service.main:app --host 127.0.0.1 --port 8101
 ```
 
@@ -49,13 +62,14 @@ $env:PAYMENT_TIMEOUT_SECONDS = "3"
 ```
 
 Open the checkout link above. Press **Ctrl+C** in each terminal to stop.
-See the [Phase 1 guide](docs/development/phase_01.md) for the local Python
-fallback, settings, retry rules, examples and error codes.
+Run `docker compose down` to stop the supporting containers. See the
+[Phase 2 guide](docs/development/phase_02.md) for configuration.
 
 ## Verify
 
-The tests start their own loopback servers on free ports. Running the Compose
-stack is optional for these checks.
+Start Docker Desktop first. Tests launch a temporary local PostgreSQL and
+Redis project with fresh credentials and loopback ports. They work without
+the development stack. Install requirements-dev.txt in the virtual environment.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip check

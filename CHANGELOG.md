@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-31 | Phase 2 | 0.2.0
+
+- Added dedicated PostgreSQL and Redis containers, Alembic migrations,
+  separate database roles and generated local credentials.
+- Replaced the bounded payment history with persistent orders, payment
+  records and retry keys. Added order lookup and explicit reconciliation.
+- Added dependency readiness and expiring Redis status counts with a
+  PostgreSQL fallback.
+- Added disposable integration infrastructure, concurrent duplicate and
+  partial failure tests, a repeatable synthetic seed and database runbook.
+- Verified the migration, both readiness endpoints, live reconciliation after
+  a timeout and a final 60-test run against disposable storage.
+- Inserted persistence as Phase 2 in the roadmap. Observability follows in
+  Phase 3.
+
 ## 2026-12-30 | Phase 1 | 0.1.0
 
 - Added FastAPI Order and Payment services for synthetic checkout with
