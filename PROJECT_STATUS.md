@@ -45,6 +45,9 @@
   the connection timeout from 2 to 8 seconds, made it configurable and
   added sanitized database error logging. The original cause is unconfirmed.
 
+- A subsequent restart exceeded the original six-second Docker probe
+  timeout. Direct Payment readiness returned 200. Increased probe timeout
+  and startup grace for both APIs while retaining dependency checks.
 - Final run of `python -m pytest -q --tb=short --durations=4` on a fresh
   isolated project passed all 60 tests in 96.00 seconds with no warnings.
   Both six-request duplicate tests passed. Coverage includes rollback, pool

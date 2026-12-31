@@ -9,11 +9,11 @@ x-db-settings: &database
 x-api: &api
   build: .
   healthcheck:
-    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
-    interval: 10s
-    timeout: 6s
+    test: ["CMD", "python", "-S", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=15).close()"]
+    interval: 20s
+    timeout: 25s
     retries: 6
-    start_period: 15s
+    start_period: 90s
 
 services:
   db:

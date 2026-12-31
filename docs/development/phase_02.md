@@ -49,7 +49,9 @@ connections and an eight-second pool wait. RX_DB_CONNECT_TIMEOUT defaults to
 
 A one-shot `migrate` container runs Alembic after PostgreSQL is healthy.
 Its successful exit code is 0. Payment waits for migration success and Order
-waits for Payment readiness. The initial migration creates two runtime
+waits for Payment readiness. API health checks use a 90-second startup
+grace period and allow 25 seconds for the probe process on slow hosts.
+A successful probe makes the container healthy immediately. The initial migration creates two runtime
 logins and grants access only to the tables and columns each service needs.
 
 To inspect or apply migrations manually from Windows with this project's
