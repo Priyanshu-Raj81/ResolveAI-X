@@ -2,19 +2,21 @@
 
 import socket
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from threading import Thread
 from uuid import uuid4
 
 import httpx
 import uvicorn
+from fastapi import FastAPI
 
 from order_service.main import create_app as create_order_app
 from payment_service.main import create_app as create_payment_app
 
 
 @contextmanager
-def serve(app):
+def serve(app: FastAPI) -> Iterator[str]:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -38,26 +40,30 @@ def test_checkout_over_http(monkeypatch):
     monkeypatch.setenv("PAYMENT_TIMEOUT_SECONDS", "3")
     with serve(create_payment_app()) as payment_url:
         monkeypatch.setenv("PAYMENT_SERVICE_URL", payment_url)
-        with serve(create_order_app()) as order_url:
-            with httpx.Client(base_url=order_url, trust_env=False) as client:
-                assert (
-                    client.get(payment_url + "/health").json()["service"] == "payment"
-                )
-                assert client.get("/health").json()["service"] == "order"
-                assert "Submit test order" in client.get("/").text
-                order = {"order_id": str(uuid4()), "amount_paise": 12500}
-                first = client.post("/orders", json=order)
-                assert first.status_code == 201
-                assert first.json()["status"] == "confirmed"
-                assert first.json()["payment"]["amount_paise"] == 12500
-                retry = client.post("/orders", json=order)
-                assert retry.status_code == 200
-                assert retry.json() == first.json()
-                decline = client.post(
-                    "/orders", json={"amount_paise": 99, "scenario": "decline"}
-                )
-                assert decline.status_code == 402
-                assert decline.json()["payment"]["status"] == "declined"
+        with (
+            serve(create_order_app()) as order_url,
+            httpx.Client(base_url=order_url, trust_env=False) as client,
+        ):
+            payment_health = client.get(payment_url + "/health")
+            assert payment_health.json()["service"] == "payment"
+            assert client.get("/health").json()["service"] == "order"
+            assert "Submit test order" in client.get("/").text
+
+            order = {"order_id": str(uuid4()), "amount_paise": 12500}
+            first = client.post("/orders", json=order)
+            assert first.status_code == 201
+            assert first.json()["status"] == "confirmed"
+            assert first.json()["payment"]["amount_paise"] == 12500
+
+            retry = client.post("/orders", json=order)
+            assert retry.status_code == 200
+            assert retry.json() == first.json()
+
+            decline = client.post(
+                "/orders", json={"amount_paise": 99, "scenario": "decline"}
+            )
+            assert decline.status_code == 402
+            assert decline.json()["payment"]["status"] == "declined"
 
 
 def test_real_payment_timeout(monkeypatch):

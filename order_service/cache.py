@@ -2,6 +2,7 @@
 
 import json
 import logging
+from typing import Literal
 
 from redis import Redis
 from redis.backoff import NoBackoff
@@ -13,10 +14,24 @@ from storage.database import Database, Settings
 
 logger = logging.getLogger("uvicorn.error.order")
 KEY = "resolveai-x:v1:order-counts"
+ORDER_STATUSES = {"pending", "uncertain", "confirmed", "declined", "conflict"}
+
+
+def valid_counts(data: object) -> bool:
+    """Only trust a map of known order statuses to non-negative integers."""
+    if not isinstance(data, dict):
+        return False
+    for status, count in data.items():
+        if status not in ORDER_STATUSES:
+            return False
+        # JSON booleans are not counts, even though bool subclasses int.
+        if type(count) is not int or count < 0:
+            return False
+    return True
 
 
 class CountsCache:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings) -> None:
         self.ttl = settings.cache_ttl
         self.client = Redis(
             host=settings.redis_host,
@@ -28,7 +43,7 @@ class CountsCache:
             decode_responses=True,
         )
 
-    def invalidate(self):
+    def invalidate(self) -> None:
         try:
             self.client.delete(KEY)
         except RedisError:
@@ -40,20 +55,17 @@ class CountsCache:
         except RedisError:
             return False
 
-    def counts(self, db: Database) -> tuple[dict[str, int], str]:
+    def counts(
+        self, db: Database
+    ) -> tuple[dict[str, int], Literal["hit", "miss", "bypass"]]:
         try:
             cached = self.client.get(KEY)
-            if cached is not None:
-                data = json.loads(cached)
-                if isinstance(data, dict) and all(
-                    key in {"pending", "uncertain", "confirmed", "declined", "conflict"}
-                    and type(value) is int
-                    and value >= 0
-                    for key, value in data.items()
-                ):
-                    return data, "hit"
+            cached_counts = json.loads(cached) if cached is not None else None
         except (ValueError, RedisError):
             return status_counts(db), "bypass"
+
+        if valid_counts(cached_counts):
+            return cached_counts, "hit"
 
         counts = status_counts(db)
         try:

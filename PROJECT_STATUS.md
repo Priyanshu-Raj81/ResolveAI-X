@@ -23,7 +23,7 @@
 | Credentials, migrations, seed and recovery | [Phase 2 guide](docs/development/phase_02.md) |
 | ER diagram and service boundaries | [Database architecture](docs/architecture/database.md) |
 | Pool and data model | [Database](storage/database.py), [ORM tables](storage/models.py), [initial migration](migrations/versions/0001_checkout.py) |
-| Order | [Routes](order_service/main.py), [transactions](order_service/store.py), [cache](order_service/cache.py) |
+| Order | [Routes](order_service/main.py), [Payment client](order_service/payment_client.py), [transactions](order_service/store.py), [cache](order_service/cache.py) |
 | Payment | [Payment simulation](payment_service/main.py) |
 | Tests | [Temporary services](tests/conftest.py), [API cases](tests/test_services.py), [live HTTP](tests/test_live.py), [storage](tests/test_storage.py) |
 
@@ -48,13 +48,24 @@
 - A subsequent restart exceeded the original six-second Docker probe
   timeout. Direct Payment readiness returned 200. Increased probe timeout
   and startup grace for both APIs while retaining dependency checks.
-- Final run of `python -m pytest -q --tb=short --durations=4` on a fresh
+- Initial Phase 2 verification with `python -m pytest -q --tb=short --durations=4` on a fresh
   isolated project passed all 60 tests in 96.00 seconds with no warnings.
   Both six-request duplicate tests passed. Coverage includes rollback, pool
   cleanup, table ownership, Redis failure, TTL, invalidation, database outage,
   lost responses and a failed Order write after Payment committed.
 - Ruff lint, format and pip dependency checks passed. Implementation commit
   `9b84db2` includes the storage layers, Compose setup and automated tests.
+
+### Phase 2 readability review
+
+- Before refactoring, all 60 tests passed in 77.05 seconds. After refactoring,
+  all 69 passed in 78.24 seconds. Both runs used the same pytest command and
+  separate disposable PostgreSQL and Redis instances.
+- Nine additional cases cover unexpected readiness bodies, a payment that
+  contradicts the requested decline, replay without another Payment call and
+  invalid cached counts. Both OpenAPI documents matched their baseline.
+- Ruff lint, format and pip dependency checks passed. The development stack
+  was left untouched during the review.
 
 ## Operating limits
 

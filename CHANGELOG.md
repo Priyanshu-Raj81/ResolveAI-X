@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-31 | Phase 2 readability review
+
+- Separated Payment HTTP calls and response validation from Order routes.
+  Made replay, duplicate checks and cache validation easier to follow.
+- Shared the in-process HTTP test client and added nine regression cases.
+  Both API schemas and the database migration remain unchanged.
+
 ## 2026-12-31 | Phase 2 | 0.2.0
 
 - Added dedicated PostgreSQL and Redis containers, Alembic migrations,

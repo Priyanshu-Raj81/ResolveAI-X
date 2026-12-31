@@ -22,11 +22,17 @@ class CheckoutRequest(BaseModel):
     amount_paise: Paise
     scenario: Literal["approve", "decline"] = "approve"
 
-    def bind_key(self, key: str | None, service: str) -> str:
-        """Give key-only retries a stable order ID even after a lost response."""
-        if key and "order_id" not in self.model_fields_set:
+    @property
+    def expected_payment_status(self) -> Literal["paid", "declined"]:
+        return "paid" if self.scenario == "approve" else "declined"
+
+    def bind_key(self, key: str | None, service: Literal["order", "payment"]) -> str:
+        """Keep the caller's order ID, or derive a stable one for key-only retries."""
+        if key is None:
+            return str(self.order_id)
+        if "order_id" not in self.model_fields_set:
             self.order_id = uuid5(NAMESPACE_URL, f"resolveai-x/{service}/{key}")
-        return key or str(self.order_id)
+        return key
 
 
 class PaymentResult(BaseModel):

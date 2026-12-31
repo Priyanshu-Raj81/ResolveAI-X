@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from checkout import (
     VERSION,
@@ -25,47 +26,50 @@ from storage.models import Payment
 logger = logging.getLogger("uvicorn.error.payment")
 
 
+def load_matching_payment(
+    session: Session, order: CheckoutRequest, key: str
+) -> Payment:
+    """A retry must refer to the same order, key, amount and simulated outcome."""
+    payment = session.scalar(select(Payment).where(Payment.order_id == order.order_id))
+    if (
+        payment is None
+        or payment.key != key
+        or payment.amount_paise != order.amount_paise
+        or payment.status != order.expected_payment_status
+    ):
+        raise HTTPException(409, "Order ID or key already used with different details.")
+    return payment
+
+
 def record_payment(
     db: Database, order: CheckoutRequest, key: str
 ) -> tuple[int, PaymentResult]:
-    """A conflicting insert waits for the first transaction to finish."""
-    status = "paid" if order.scenario == "approve" else "declined"
-    with db.sessions.begin() as session:
-        statement = (
-            insert(Payment)
-            .values(
-                payment_id=uuid4(),
-                order_id=order.order_id,
-                key=key,
-                amount_paise=order.amount_paise,
-                status="pending",
-            )
-            .on_conflict_do_nothing()
-            .returning(Payment)
+    """Let PostgreSQL decide which concurrent request creates the payment."""
+    insert_payment = (
+        insert(Payment)
+        .values(
+            payment_id=uuid4(),
+            order_id=order.order_id,
+            key=key,
+            amount_paise=order.amount_paise,
+            status="pending",
         )
-        payment = session.scalar(statement)
-        if payment is not None:
-            payment.status = status
-            code = 201
+        .on_conflict_do_nothing()
+        .returning(Payment)
+    )
+    with db.sessions.begin() as session:
+        payment = session.scalar(insert_payment)
+        if payment is None:
+            payment = load_matching_payment(session, order, key)
+            status_code = 200
         else:
-            payment = session.scalar(
-                select(Payment).where(Payment.order_id == order.order_id)
-            )
-            if (
-                payment is None
-                or payment.key != key
-                or payment.amount_paise != order.amount_paise
-                or payment.status != status
-            ):
-                raise HTTPException(
-                    409, "Order ID or key already used with different details."
-                )
-            code = 200
+            payment.status = order.expected_payment_status
+            status_code = 201
         result = PaymentResult.model_validate(payment, from_attributes=True)
 
-    if status == "declined":
-        code = 402
-    return code, result
+    if result.status == "declined":
+        return 402, result
+    return status_code, result
 
 
 def create_app() -> FastAPI:
@@ -108,8 +112,8 @@ def create_app() -> FastAPI:
         idempotency_key: IdempotencyKey = None,
     ) -> PaymentResult:
         key = order.bind_key(idempotency_key, "payment")
-        code, result = record_payment(app.state.db, order, key)
-        response.status_code = code
+        status_code, result = record_payment(app.state.db, order, key)
+        response.status_code = status_code
         logger.info(
             "Synthetic payment order_id=%s status=%s", order.order_id, result.status
         )

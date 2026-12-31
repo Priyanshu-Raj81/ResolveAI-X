@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from checkout import CheckoutRequest
@@ -17,24 +17,16 @@ from order_service.main import create_app as create_order
 from payment_service.main import create_app as create_payment
 from storage.database import Database, Settings
 from storage.models import Order, OrderKey, Payment
+from tests.client import client_for
 
 pytestmark = pytest.mark.anyio
-
-
-@asynccontextmanager
-async def client_for(app):
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            yield client
 
 
 @asynccontextmanager
 async def checkout():
     payment = create_payment()
     order = create_order(httpx.ASGITransport(app=payment))
-    async with client_for(payment), client_for(order) as client:
+    async with payment.router.lifespan_context(payment), client_for(order) as client:
         yield client, order.state, payment.state
 
 
@@ -79,24 +71,15 @@ async def test_concurrent_duplicates_and_restart():
             order = session.get(Order, order_id)
             assert order.status == "confirmed"
             assert order.updated_at >= order.created_at
-            assert (
-                session.get(OrderKey, headers["Idempotency-Key"]).order_id == order_id
-            )
+            binding = session.get(OrderKey, headers["Idempotency-Key"])
+            assert binding.order_id == order_id
         with payments.db.sessions() as session:
-            assert (
-                session.scalar(
-                    select(func.count())
-                    .select_from(Payment)
-                    .where(Payment.order_id == order_id)
-                )
-                == 1
-            )
-            assert session.get(Payment, order.payment_id).status == "paid"
-        assert (
-            orders.db.engine.pool.checkedout()
-            == payments.db.engine.pool.checkedout()
-            == 0
-        )
+            payments_for_order = select(Payment).where(Payment.order_id == order_id)
+            payment = session.scalars(payments_for_order).one()
+            assert payment.payment_id == order.payment_id
+            assert payment.status == "paid"
+        assert orders.db.engine.pool.checkedout() == 0
+        assert payments.db.engine.pool.checkedout() == 0
 
     async with checkout() as (client, orders, payments):
         replay = await client.post("/orders", json=payload, headers=headers)
@@ -268,3 +251,21 @@ async def test_order_write_failure_after_payment_commit(monkeypatch):
         recovered = await client.post(f"/orders/{order_id}/reconcile")
         assert recovered.status_code == 200
         assert recovered.json()["payment"]["payment_id"] == str(paid.payment_id)
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_source"),
+    [
+        ('{"confirmed": true}', "miss"),
+        ('{"pending": -1}', "miss"),
+        ('{"unexpected": 5}', "miss"),
+        ("{", "bypass"),
+    ],
+)
+async def test_invalid_cached_counts_use_database(data, expected_source):
+    async with checkout() as (client, orders, _):
+        orders.cache.client.set(KEY, data, ex=30)
+        response = await client.get("/operations/order-counts")
+        assert response.status_code == 200
+        assert response.headers["x-cache"] == expected_source
+        assert response.json() == store.status_counts(orders.db)

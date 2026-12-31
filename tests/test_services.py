@@ -1,7 +1,6 @@
 """In-process HTTP tests using the disposable storage fixture."""
 
 import json
-from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 import httpx
@@ -10,6 +9,7 @@ import pytest
 from checkout import VERSION, ErrorResponse
 from order_service.main import create_app as create_order_app
 from payment_service.main import create_app as create_payment_app
+from tests.client import client_for
 
 pytestmark = pytest.mark.anyio
 
@@ -18,15 +18,6 @@ pytestmark = pytest.mark.anyio
 def local_settings(monkeypatch):
     monkeypatch.setenv("PAYMENT_SERVICE_URL", "http://synthetic.test:9000")
     monkeypatch.setenv("PAYMENT_TIMEOUT_SECONDS", "1.5")
-
-
-@asynccontextmanager
-async def api(app):
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            yield client
 
 
 def unexpected_call(request):
@@ -40,7 +31,7 @@ def order_app(handler=unexpected_call):
 @pytest.mark.parametrize("service", ["payment", "order"])
 async def test_health(service):
     app = create_payment_app() if service == "payment" else order_app()
-    async with api(app) as client:
+    async with client_for(app) as client:
         reply = await client.get("/health")
         assert reply.status_code == 200
         assert reply.json() == {"status": "ok", "service": service, "version": VERSION}
@@ -51,7 +42,7 @@ async def test_health(service):
 @pytest.mark.parametrize("amount", [0, -10, 1.5, 1.0, True, "100", None, 10_000_001])
 async def test_invalid_amount(path, amount):
     app = order_app() if path == "/orders" else create_payment_app()
-    async with api(app) as client:
+    async with client_for(app) as client:
         reply = await client.post(path, json={"amount_paise": amount})
         assert reply.status_code == 422
 
@@ -68,7 +59,7 @@ async def test_invalid_amount(path, amount):
 )
 async def test_invalid_payload(path, body):
     app = order_app() if path == "/orders" else create_payment_app()
-    async with api(app) as client:
+    async with client_for(app) as client:
         reply = await client.post(path, json=body)
         assert reply.status_code == 422
         assert "never-echo-this" not in reply.text
@@ -79,7 +70,7 @@ async def test_invalid_payload(path, body):
 
 
 async def test_payment_retry_and_conflict():
-    async with api(create_payment_app()) as client:
+    async with client_for(create_payment_app()) as client:
         body = {"amount_paise": 1, "order_id": str(uuid4())}
         first = await client.post("/payments", json=body)
         assert first.status_code == 201
@@ -112,7 +103,7 @@ async def test_confirmed_order_and_client_settings():
         assert json.loads(request.content)["amount_paise"] == 10_000_000
         return httpx.Response(201, json=payment_payload(request))
 
-    async with api(order_app(pay)) as client:
+    async with client_for(order_app(pay)) as client:
         reply = await client.post("/orders", json={"amount_paise": 10_000_000})
         assert reply.status_code == 201
         result = reply.json()
@@ -133,7 +124,7 @@ async def test_payment_transport_failure(error, expected):
     def fail(request):
         raise error("internal-only", request=request)
 
-    async with api(order_app(fail)) as client:
+    async with client_for(order_app(fail)) as client:
         reply = await client.post("/orders", json={"amount_paise": 999})
         assert reply.status_code == expected
         assert "internal-only" not in reply.text
@@ -147,7 +138,7 @@ async def test_payment_error_status(status, expected):
     def fail(request):
         return httpx.Response(status, text="internal-only")
 
-    async with api(order_app(fail)) as client:
+    async with client_for(order_app(fail)) as client:
         reply = await client.post("/orders", json={"amount_paise": 999})
         assert reply.status_code == expected
         assert "internal-only" not in reply.text
@@ -169,7 +160,7 @@ async def test_inconsistent_payment(changes):
     def mismatch(request):
         return httpx.Response(201, json=payment_payload(request) | changes)
 
-    async with api(order_app(mismatch)) as client:
+    async with client_for(order_app(mismatch)) as client:
         reply = await client.post("/orders", json={"amount_paise": 99})
         assert reply.status_code == 502
 
@@ -183,7 +174,7 @@ async def test_inconsistent_payment(changes):
     ],
 )
 async def test_invalid_response(reply):
-    async with api(order_app(lambda request: reply)) as client:
+    async with client_for(order_app(lambda request: reply)) as client:
         result = await client.post("/orders", json={"amount_paise": 99})
         assert result.status_code == 502
         assert result.json() == {"detail": "Invalid payment service response."}
@@ -192,10 +183,51 @@ async def test_invalid_response(reply):
 async def test_declined_order():
     payment = create_payment_app()
     app = create_order_app(httpx.ASGITransport(app=payment))
-    async with payment.router.lifespan_context(payment), api(app) as client:
+    async with payment.router.lifespan_context(payment), client_for(app) as client:
         reply = await client.post(
             "/orders", json={"amount_paise": 100, "scenario": "decline"}
         )
         assert reply.status_code == 402
         assert reply.json()["status"] == "declined"
         assert reply.json()["payment"]["status"] == "declined"
+
+
+@pytest.mark.parametrize("body", [[], None, {"status": "starting"}])
+async def test_unexpected_payment_readiness_body(body):
+    def readiness(request):
+        return httpx.Response(200, json=body)
+
+    async with client_for(order_app(readiness)) as client:
+        reply = await client.get("/ready")
+        assert reply.status_code == 503
+        assert reply.json() == {"detail": "Payment not ready."}
+
+
+async def test_paid_reply_for_decline_scenario_is_rejected():
+    def incorrect_approval(request):
+        return httpx.Response(201, json=payment_payload(request))
+
+    async with client_for(order_app(incorrect_approval)) as client:
+        reply = await client.post(
+            "/orders", json={"amount_paise": 250, "scenario": "decline"}
+        )
+        assert reply.status_code == 502
+        assert reply.json() == {"detail": "Invalid payment service response."}
+
+
+async def test_completed_order_retry_skips_payment():
+    calls = 0
+
+    def pay_once(request):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(201, json=payment_payload(request))
+
+    body = {"amount_paise": 175, "order_id": str(uuid4())}
+    async with client_for(order_app(pay_once)) as client:
+        first = await client.post("/orders", json=body)
+        replay = await client.post("/orders", json=body)
+        assert first.status_code == 201
+        assert replay.status_code == 200
+        assert replay.json() == first.json()
+        assert calls == 1

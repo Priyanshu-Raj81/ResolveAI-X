@@ -12,27 +12,31 @@ from storage.models import Order, OrderKey
 
 
 def reserve(db: Database, request: CheckoutRequest, key: str) -> Order:
+    """Reserve the order and its retry key together, or roll back both."""
+    insert_order = (
+        insert(Order)
+        .values(
+            order_id=request.order_id,
+            amount_paise=request.amount_paise,
+            scenario=request.scenario,
+            status="pending",
+        )
+        .on_conflict_do_nothing()
+    )
+    insert_key = (
+        insert(OrderKey)
+        .values(key=key, order_id=request.order_id)
+        .on_conflict_do_nothing()
+    )
     with db.sessions.begin() as session:
-        session.execute(
-            insert(Order)
-            .values(
-                order_id=request.order_id,
-                amount_paise=request.amount_paise,
-                scenario=request.scenario,
-                status="pending",
-            )
-            .on_conflict_do_nothing()
-        )
-        session.execute(
-            insert(OrderKey)
-            .values(key=key, order_id=request.order_id)
-            .on_conflict_do_nothing()
-        )
+        session.execute(insert_order)
+        session.execute(insert_key)
         order = session.get(Order, request.order_id)
         binding = session.get(OrderKey, key)
         if (
-            binding is None
-            or binding.order_id != order.order_id
+            order is None
+            or binding is None
+            or binding.order_id != request.order_id
             or order.amount_paise != request.amount_paise
             or order.scenario != request.scenario
         ):
@@ -56,11 +60,15 @@ def finish(
 ) -> Order:
     with db.sessions.begin() as session:
         order = session.get(Order, order_id, with_for_update=True)
+        if order is None:
+            raise HTTPException(404, "Order not found.")
         # A late timeout must never overwrite a concurrent successful result.
-        if order.status in ("pending", "uncertain"):
-            order.status = status
-            if payment is not None:
-                order.payment_id = payment.payment_id
+        if order.status not in ("pending", "uncertain"):
+            return order
+
+        order.status = status
+        if payment is not None:
+            order.payment_id = payment.payment_id
         return order
 
 

@@ -11,6 +11,8 @@ from sqlalchemy import URL, create_engine, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
+from storage.models import Base
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -28,15 +30,23 @@ class Settings(BaseSettings):
     redis_password: SecretStr | None = None
     cache_ttl: int = Field(default=30, ge=1, le=3600)
 
-    def password(self, role: str) -> str:
-        value = getattr(self, role + "_password")
-        if not value or not value.get_secret_value():
+    def password(self, role: Literal["order", "payment", "admin", "redis"]) -> str:
+        passwords = {
+            "order": self.order_password,
+            "payment": self.payment_password,
+            "admin": self.admin_password,
+            "redis": self.redis_password,
+        }
+        password = passwords[role]
+        if not password:
             raise ValueError(f"Missing RX_{role.upper()}_PASSWORD")
-        return value.get_secret_value()
+        return password.get_secret_value()
 
 
 class Database:
-    def __init__(self, settings: Settings, role: Literal["order", "payment", "admin"]):
+    def __init__(
+        self, settings: Settings, role: Literal["order", "payment", "admin"]
+    ) -> None:
         url = URL.create(
             "postgresql+psycopg",
             username=f"rx_{role}",
@@ -59,7 +69,8 @@ class Database:
         )
         self.sessions = sessionmaker(self.engine, expire_on_commit=False)
 
-    def ready(self, *models) -> bool:
+    def ready(self, *models: type[Base]) -> bool:
+        """Check table access with the service role without fetching records."""
         try:
             with self.sessions() as session:
                 for model in models:

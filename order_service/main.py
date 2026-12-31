@@ -11,8 +11,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, HttpUrl, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from checkout import (
@@ -26,18 +25,15 @@ from checkout import (
 )
 from order_service import store
 from order_service.cache import CountsCache
+from order_service.payment_client import (
+    PaymentSettings,
+    payment_is_ready,
+    request_payment,
+)
 from storage.database import Database, Settings, database_error
 from storage.models import Order, OrderKey
 
 logger = logging.getLogger("uvicorn.error.order")
-
-
-class PaymentSettings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=".env", extra="ignore", env_prefix="PAYMENT_"
-    )
-    service_url: HttpUrl = "http://127.0.0.1:8101"
-    timeout_seconds: float = Field(default=3, gt=0, le=30)
 
 
 class OrderResult(BaseModel):
@@ -46,74 +42,41 @@ class OrderResult(BaseModel):
     payment: PaymentResult
 
 
-async def request_payment(
-    client: httpx.AsyncClient, order: CheckoutRequest
-) -> tuple[int, PaymentResult]:
-    """Only accept a matching, internally consistent payment result."""
-    try:
-        reply = await client.post("/payments", json=order.model_dump(mode="json"))
-    except httpx.TimeoutException as exc:
-        raise HTTPException(504, "Payment service timed out.") from exc
-    except httpx.RequestError as exc:
-        raise HTTPException(503, "Payment service unavailable.") from exc
-
-    if reply.status_code == 409:
-        raise HTTPException(409, "Order ID already used with different details.")
-    if reply.status_code in (502, 503, 504):
-        raise HTTPException(503, "Payment service unavailable.")
-    if reply.status_code not in (200, 201, 402):
-        raise HTTPException(502, "Unexpected payment service status.")
-
-    invalid = HTTPException(502, "Invalid payment service response.")
-    if (
-        reply.headers.get("content-type", "").split(";")[0].strip().lower()
-        != "application/json"
-    ):
-        raise invalid
-    try:
-        payment = PaymentResult.model_validate_json(reply.content, strict=True)
-    except ValidationError as exc:
-        raise invalid from exc
-
-    expected_status = "declined" if reply.status_code == 402 else "paid"
-    if (
-        payment.order_id != order.order_id
-        or payment.amount_paise != order.amount_paise
-        or payment.status != expected_status
-        or (payment.status == "declined") != (order.scenario == "decline")
-    ):
-        raise invalid
-    return reply.status_code, payment
-
-
-def result_for(order: Order) -> OrderResult:
+def replay_order(order: Order, response: Response) -> OrderResult:
+    """Return the stored outcome without making another payment request."""
+    confirmed = order.status == "confirmed"
+    response.status_code = 200 if confirmed else 402
     payment = PaymentResult(
         order_id=order.order_id,
         payment_id=order.payment_id,
         amount_paise=order.amount_paise,
-        status="paid" if order.status == "confirmed" else "declined",
+        status="paid" if confirmed else "declined",
     )
     return OrderResult(order_id=order.order_id, status=order.status, payment=payment)
 
 
-async def settle(app: FastAPI, order: Order, response: Response) -> OrderResult:
-    """Resume an incomplete order by replaying the same payment identity."""
+async def settle_order(app: FastAPI, order: Order, response: Response) -> OrderResult:
+    """Both checkout and reconciliation use the original order ID at Payment."""
     if order.status == "conflict":
         raise HTTPException(409, "Payment details conflict.")
     if order.status in ("confirmed", "declined"):
-        response.status_code = 200 if order.status == "confirmed" else 402
-        return result_for(order)
+        return replay_order(order, response)
 
-    request = CheckoutRequest(
+    payment_request = CheckoutRequest(
         order_id=order.order_id,
         amount_paise=order.amount_paise,
         scenario=order.scenario,
     )
     try:
-        code, payment = await request_payment(app.state.payment_client, request)
+        status_code, payment = await request_payment(
+            app.state.payment_client, payment_request
+        )
     except HTTPException as exc:
-        status = "conflict" if exc.status_code == 409 else "uncertain"
-        await run_in_threadpool(store.finish, app.state.db, order.order_id, status)
+        # A timeout can arrive after Payment has already committed.
+        failure_status = "conflict" if exc.status_code == 409 else "uncertain"
+        await run_in_threadpool(
+            store.finish, app.state.db, order.order_id, failure_status
+        )
         await run_in_threadpool(app.state.cache.invalidate)
         logger.warning(
             "Order unresolved order_id=%s http_status=%s",
@@ -122,29 +85,34 @@ async def settle(app: FastAPI, order: Order, response: Response) -> OrderResult:
         )
         raise
 
-    status = "confirmed" if payment.status == "paid" else "declined"
-    saved = await run_in_threadpool(
-        store.finish, app.state.db, order.order_id, status, payment
+    order_status = "confirmed" if payment.status == "paid" else "declined"
+    saved_order = await run_in_threadpool(
+        store.finish, app.state.db, order.order_id, order_status, payment
     )
     await run_in_threadpool(app.state.cache.invalidate)
-    if saved.status != status or saved.payment_id != payment.payment_id:
+
+    # Another request may have settled the order while we waited for Payment.
+    if (
+        saved_order.status != order_status
+        or saved_order.payment_id != payment.payment_id
+    ):
         raise HTTPException(409, "Conflicting payment result.")
-    logger.info("Order order_id=%s status=%s", saved.order_id, status)
-    response.status_code = code
-    return result_for(saved)
+    logger.info("Order order_id=%s status=%s", order.order_id, order_status)
+    response.status_code = status_code
+    return OrderResult(order_id=order.order_id, status=order_status, payment=payment)
 
 
 def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         settings = Settings()
-        downstream = PaymentSettings()
+        payment_settings = PaymentSettings()
         app.state.cache = CountsCache(settings)
         app.state.db = Database(settings, "order")
         try:
             async with httpx.AsyncClient(
-                base_url=str(downstream.service_url),
-                timeout=downstream.timeout_seconds,
+                base_url=str(payment_settings.service_url),
+                timeout=payment_settings.timeout_seconds,
                 transport=transport,
                 trust_env=False,
             ) as client:
@@ -170,12 +138,8 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     async def ready():
         if not await run_in_threadpool(app.state.db.ready, Order, OrderKey):
             raise HTTPException(503, "Order database unavailable.")
-        try:
-            reply = await app.state.payment_client.get("/ready")
-            if reply.status_code != 200 or reply.json().get("status") != "ready":
-                raise HTTPException(503, "Payment not ready.")
-        except (httpx.RequestError, ValueError, AttributeError) as exc:
-            raise HTTPException(503, "Payment not ready.") from exc
+        if not await payment_is_ready(app.state.payment_client):
+            raise HTTPException(503, "Payment not ready.")
         redis_ok = await run_in_threadpool(app.state.cache.available)
         return {
             "status": "ready",
@@ -190,7 +154,7 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
         response.headers["X-Cache"] = source
         return values
 
-    responses = {
+    order_responses = {
         200: {"model": OrderResult},
         402: {"model": OrderResult},
         409: {"model": ErrorResponse, "description": "Order ID or key conflict"},
@@ -200,17 +164,19 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
         504: {"model": ErrorResponse, "description": "Payment timeout"},
     }
 
-    @app.post("/orders", status_code=201, responses=responses)
+    @app.post("/orders", status_code=201, responses=order_responses)
     async def create_order(
         order: CheckoutRequest,
         response: Response,
         idempotency_key: IdempotencyKey = None,
     ) -> OrderResult:
         key = order.bind_key(idempotency_key, "order")
-        saved = await run_in_threadpool(store.reserve, app.state.db, order, key)
-        if saved.status == "pending":
+        reserved_order = await run_in_threadpool(
+            store.reserve, app.state.db, order, key
+        )
+        if reserved_order.status == "pending":
             await run_in_threadpool(app.state.cache.invalidate)
-        return await settle(app, saved, response)
+        return await settle_order(app, reserved_order, response)
 
     @app.get("/orders/{order_id}")
     def order_status(order_id: UUID):
@@ -221,10 +187,12 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
             "payment_id": order.payment_id,
         }
 
-    @app.post("/orders/{order_id}/reconcile", status_code=201, responses=responses)
+    @app.post(
+        "/orders/{order_id}/reconcile", status_code=201, responses=order_responses
+    )
     async def reconcile(order_id: UUID, response: Response) -> OrderResult:
         order = await run_in_threadpool(store.read_order, app.state.db, order_id)
-        return await settle(app, order, response)
+        return await settle_order(app, order, response)
 
     return app
 
