@@ -1,8 +1,35 @@
 # Project status
 
-**2026-12-31 | Phase 2 complete | PostgreSQL and Redis | Version 0.2.0**
+**2027-01-01 | Phase 3 complete | Monitoring and incident simulation | Version 0.3.0**
 
-## Current implementation
+## Phase 3
+
+- [Monitoring overlay](compose.monitoring.yaml) with JSON request logs,
+  Prometheus, Grafana, OTLP Collector, Jaeger and Alertmanager.
+- The FastAPI control service stores allowlisted alert snapshots, deterministic
+  diagnoses and incident history in a dedicated SQLite volume. Webhook and
+  status writes require a bearer secret.
+- The [isolated lab](docs/development/phase_03.md) injects faults only in the
+  disposable Order process. See the [architecture](docs/architecture/observability.md).
+- No AI agent, external notification, remediation or new checkout migration.
+
+### Phase 3 verification
+
+- All 74 tests passed in 100.09 seconds without warnings with
+  `python -m pytest -q --tb=short --durations=4`. Ruff lint, format and
+  pip dependency checks passed. The disposable lab was removed after verification.
+- Six synthetic incidents reached resolved after reset. The first combined run
+  passed five cycles. A latency alert from pool saturation overlapped the final
+  fixture. Added a baseline check and verified latency separately. The [run
+  record](docs/development/phase_03.md) includes trace IDs and measured samples.
+- Verified dual-service JSON logs, Jaeger traces, duplicate alerts, sanitized
+  storage and six unchanged timelines across a Control restart.
+- Prometheus and Alertmanager checks and rule tests passed. Both dashboards
+  were provisioned and the Grafana proxy returned three healthy targets.
+
+## Phase 2 history | 2026-12-31
+
+### Checkout implementation
 
 - Preserved the [checkout](order_service/checkout.html) and Phase 1 API
   contracts. Added durable Order and Payment records, retry keys, explicit
@@ -19,6 +46,7 @@
 
 | Area | Reference |
 | --- | --- |
+| Monitoring, fault injection, reset and evidence | [Phase 3 guide](docs/development/phase_03.md) |
 | Windows startup and shutdown | [README](README.md) |
 | Credentials, migrations, seed and recovery | [Phase 2 guide](docs/development/phase_02.md) |
 | ER diagram and service boundaries | [Database architecture](docs/architecture/database.md) |
@@ -27,7 +55,7 @@
 | Payment | [Payment simulation](payment_service/main.py) |
 | Tests | [Temporary services](tests/conftest.py), [API cases](tests/test_services.py), [live HTTP](tests/test_live.py), [storage](tests/test_storage.py) |
 
-## Verification
+## Phase 2 verification
 
 - Alembic upgraded the new project database to `0001_checkout`. Alembic
   check reported no pending schema changes. Docker marked the four running
@@ -77,5 +105,5 @@
   Without either identifier a lost response cannot be reliably replayed.
 - Aggregate counts can lag until TTL expiry. Individual orders come from
   PostgreSQL. Keep .env private and paired with the project volume.
-- The [roadmap](PROJECT_PLAN.md) places observability in Phase 3.
-  No monitoring or AI features were started.
+- Phase 3 is local and synthetic. Thresholds are lab settings. The control
+  journal assumes one target per job. Jaeger traces expire on restart.

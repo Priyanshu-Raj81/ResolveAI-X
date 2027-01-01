@@ -1,0 +1,73 @@
+x-export: &export
+  RX_OTLP_TRACES_URL: http://collector:4318/v1/traces
+
+services:
+  order:
+    environment: *export
+  payment:
+    environment: *export
+  control:
+    build: .
+    command: ["control.main:app"]
+    environment: *export
+    secrets: [webhook]
+    volumes:
+      - journal:/app/state
+    ports: ["127.0.0.1:${CONTROL_PORT:-8102}:8000"]
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    environment: {GOMAXPROCS: "1"}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2h
+      - --storage.tsdb.retention.size=256MB
+    ports: ["127.0.0.1:${PROM_PORT:-9090}:9090"]
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - samples:/prometheus
+    depends_on: [order, payment, control, alertmanager]
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    environment: {GOMAXPROCS: "1"}
+    command: ["--config.file=/etc/alertmanager/config.yml", "--cluster.listen-address="]
+    secrets: [webhook]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/config.yml:ro
+    ports: ["127.0.0.1:${ALERT_PORT:-9093}:9093"]
+  collector:
+    image: otel/opentelemetry-collector:0.128.0
+    environment: {GOMAXPROCS: "1"}
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./monitoring/collector.yaml:/etc/otelcol/config.yaml:ro
+  jaeger:
+    image: jaegertracing/all-in-one:1.68.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "500"
+      GOMAXPROCS: "1"
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GOMAXPROCS: "1"
+    secrets: [grafana]
+    volumes:
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/resolveai:ro
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+
+volumes:
+  journal:
+  samples:
+
+secrets:
+  webhook:
+    file: ${RX_MONITOR_DIR:-./.rx-monitor}/webhook
+  grafana:
+    file: ${RX_MONITOR_DIR:-./.rx-monitor}/grafana

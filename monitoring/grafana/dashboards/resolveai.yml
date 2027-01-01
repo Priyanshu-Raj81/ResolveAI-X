@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ResolveAI-X
+    folder: ResolveAI-X
+    type: file
+    options:
+      path: /var/lib/resolveai

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-01 | Phase 3 | 0.3.0
+
+- Correlate checkout logs, metrics, HTTP calls, PostgreSQL and Redis spans.
+- Provision Grafana dashboards, Prometheus rules, Alertmanager and Jaeger.
+- Add filtered incident ingestion, diagnosis, status and timeline APIs with
+  an independent SQLite journal. Preserve checkout schemas and business data.
+- Add six disposable lab fixtures and automatic recovery checks.
+
 ## 2026-12-31 | Phase 2 readability review
 
 - Separated Payment HTTP calls and response validation from Order routes.

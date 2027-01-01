@@ -1,11 +1,19 @@
 # ResolveAI-X
 
-ResolveAI-X is a student project for investigating IT incidents. Phase 2
-provides a working synthetic checkout for future monitoring experiments.
+ResolveAI-X is a student project for investigating IT incidents. Phase 3
+adds monitoring and a disposable incident lab to the synthetic checkout.
 The Order API calls the Payment API over HTTP and confirms an order only
 after checking the reply. PostgreSQL stores synthetic orders, payment results
 and retry keys. Redis caches aggregate order counts. No real payment provider,
 customer data or AI agent is involved.
+
+## Monitoring and incidents
+
+Follow the [Phase 3 PowerShell guide](docs/development/phase_03.md) for
+the isolated six-fault demo, reset, cleanup and optional monitoring overlay.
+The [architecture diagram](docs/architecture/observability.md) follows a
+request from JSON logs and distributed traces to a persisted incident.
+The regular checkout below runs independently of the lab.
 
 ## Run locally with Docker Compose
 

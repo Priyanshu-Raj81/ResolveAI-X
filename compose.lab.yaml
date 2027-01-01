@@ -1,0 +1,15 @@
+services:
+  order:
+    image: resolveai-x-phase3:local
+    command: ["lab.entry:app"]
+    environment:
+      RX_DISPOSABLE: "yes"
+    volumes:
+      - ./lab:/app/lab:ro
+      - ${RX_MONITOR_DIR:?}/fixture:/fixture:ro
+  migrate:
+    image: resolveai-x-phase3:local
+  payment:
+    image: resolveai-x-phase3:local
+  control:
+    image: resolveai-x-phase3:local

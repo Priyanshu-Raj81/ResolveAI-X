@@ -17,7 +17,10 @@ from the customer's order path as well as from service health.
 
 Phase 2 adds persistent PostgreSQL storage, replay-safe checkout and Redis
 operational counts to the Phase 1 APIs. See the [database diagram](docs/architecture/database.md)
-and [project status](PROJECT_STATUS.md). The rest of the architecture describes future work.
+and [project status](PROJECT_STATUS.md). Phase 3 adds [observability and a local
+incident journal](docs/architecture/observability.md), deterministic diagnoses
+and [disposable fault exercises](docs/development/phase_03.md). Agent workflows
+and automated remediation remain future work.
 
 ## Objectives and distinguishing features
 

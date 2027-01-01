@@ -1,0 +1,14 @@
+route:
+  receiver: incidents
+  group_by: [job, alertname]
+  group_wait: 1s
+  group_interval: 2s
+  repeat_interval: 1m
+receivers:
+  - name: incidents
+    webhook_configs:
+      - url: http://control:8000/webhooks/alertmanager
+        send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /run/secrets/webhook

@@ -1,0 +1,51 @@
+groups:
+  - name: checkout
+    rules:
+      - record: rx:api_error_ratio
+        expr: |
+          (sum by(job) (rate(rx_http_requests_total{endpoint=~"/orders|/payments",status=~"5.."}[45s]))
+           or sum by(job) (rate(rx_http_requests_total{endpoint=~"/orders|/payments"}[45s])) * 0)
+          / clamp_min(sum by(job) (rate(rx_http_requests_total{endpoint=~"/orders|/payments"}[45s])), 0.000001)
+      - record: rx:api_p95_seconds
+        expr: |
+          histogram_quantile(0.95, sum by(job,le) (rate(rx_http_duration_seconds_bucket{endpoint=~"/orders|/payments"}[45s])))
+      - alert: ServiceUnavailable
+        expr: up == 0
+        for: 20s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: PaymentUnavailable
+        expr: rx_payment_available == 0
+        for: 6s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: DatabaseUnavailable
+        expr: rx_db_available == 0
+        for: 6s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: RedisUnavailable
+        expr: rx_redis_available == 0
+        for: 6s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: PoolExhausted
+        expr: rx_db_pool_utilization >= 0.90
+        for: 6s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: HighErrorRate
+        expr: rx:api_error_ratio > 0.10
+        for: 10s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: HighLatency
+        expr: rx:api_p95_seconds > 1
+        for: 10s
+        annotations:
+          observed: '{{ $value }}'
+      - alert: InvalidConfiguration
+        expr: rx_lab_config_valid == 0
+        for: 6s
+        annotations:
+          observed: '{{ $value }}'
