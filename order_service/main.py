@@ -1,6 +1,5 @@
 """Order API and the local checkout page."""
 
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -23,6 +22,7 @@ from checkout import (
     PaymentResult,
     invalid_request,
 )
+from observability.http import instrument
 from order_service import store
 from order_service.cache import CountsCache
 from order_service.payment_client import (
@@ -32,8 +32,6 @@ from order_service.payment_client import (
 )
 from storage.database import Database, Settings, database_error
 from storage.models import Order, OrderKey
-
-logger = logging.getLogger("uvicorn.error.order")
 
 
 class OrderResult(BaseModel):
@@ -78,11 +76,6 @@ async def settle_order(app: FastAPI, order: Order, response: Response) -> OrderR
             store.finish, app.state.db, order.order_id, failure_status
         )
         await run_in_threadpool(app.state.cache.invalidate)
-        logger.warning(
-            "Order unresolved order_id=%s http_status=%s",
-            order.order_id,
-            exc.status_code,
-        )
         raise
 
     order_status = "confirmed" if payment.status == "paid" else "declined"
@@ -97,7 +90,6 @@ async def settle_order(app: FastAPI, order: Order, response: Response) -> OrderR
         or saved_order.payment_id != payment.payment_id
     ):
         raise HTTPException(409, "Conflicting payment result.")
-    logger.info("Order order_id=%s status=%s", order.order_id, order_status)
     response.status_code = status_code
     return OrderResult(order_id=order.order_id, status=order_status, payment=payment)
 
@@ -121,6 +113,7 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
         finally:
             app.state.cache.client.close()
             app.state.db.close()
+            app.state.traces.shutdown()
 
     app = FastAPI(title="ResolveAI-X Order", version=VERSION, lifespan=lifespan)
     app.add_exception_handler(RequestValidationError, invalid_request)
@@ -138,7 +131,9 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     async def ready():
         if not await run_in_threadpool(app.state.db.ready, Order, OrderKey):
             raise HTTPException(503, "Order database unavailable.")
-        if not await payment_is_ready(app.state.payment_client):
+        payment_ok = await payment_is_ready(app.state.payment_client)
+        app.state.metrics.payment.set(int(payment_ok))
+        if not payment_ok:
             raise HTTPException(503, "Payment not ready.")
         redis_ok = await run_in_threadpool(app.state.cache.available)
         return {
@@ -194,6 +189,8 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
         order = await run_in_threadpool(store.read_order, app.state.db, order_id)
         return await settle_order(app, order, response)
 
+    app.state.tables = (Order, OrderKey)
+    instrument(app, "order")
     return app
 
 

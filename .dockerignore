@@ -18,3 +18,9 @@ payment_service/**
 order_service/**
 !order_service/*.py
 !order_service/checkout.html
+!observability/
+observability/**
+!observability/*.py
+!control/
+control/**
+!control/*.py

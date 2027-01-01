@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from checkout import CheckoutRequest, PaymentResult
+from observability.tracing import dependency_span
 from storage.database import Database
 from storage.models import Order, OrderKey
 
@@ -28,7 +29,7 @@ def reserve(db: Database, request: CheckoutRequest, key: str) -> Order:
         .values(key=key, order_id=request.order_id)
         .on_conflict_do_nothing()
     )
-    with db.sessions.begin() as session:
+    with dependency_span("postgresql transaction"), db.sessions.begin() as session:
         session.execute(insert_order)
         session.execute(insert_key)
         order = session.get(Order, request.order_id)
@@ -48,7 +49,7 @@ def reserve(db: Database, request: CheckoutRequest, key: str) -> Order:
 
 
 def read_order(db: Database, order_id: UUID) -> Order:
-    with db.sessions() as session:
+    with dependency_span("postgresql select"), db.sessions() as session:
         order = session.get(Order, order_id)
         if order is None:
             raise HTTPException(404, "Order not found.")
@@ -58,7 +59,7 @@ def read_order(db: Database, order_id: UUID) -> Order:
 def finish(
     db: Database, order_id: UUID, status: str, payment: PaymentResult | None = None
 ) -> Order:
-    with db.sessions.begin() as session:
+    with dependency_span("postgresql transaction"), db.sessions.begin() as session:
         order = session.get(Order, order_id, with_for_update=True)
         if order is None:
             raise HTTPException(404, "Order not found.")
@@ -73,7 +74,7 @@ def finish(
 
 
 def status_counts(db: Database) -> dict[str, int]:
-    with db.sessions() as session:
+    with dependency_span("postgresql select"), db.sessions() as session:
         rows = session.execute(
             select(Order.status, func.count()).group_by(Order.status)
         )

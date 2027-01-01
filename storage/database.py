@@ -1,6 +1,5 @@
 """Each process owns a bounded SQLAlchemy pool and short-lived sessions."""
 
-import logging
 from typing import Literal
 
 from fastapi import Request
@@ -9,8 +8,10 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, create_engine, select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import sessionmaker
 
+from observability.tracing import dependency_span
 from storage.models import Base
 
 
@@ -55,11 +56,13 @@ class Database:
             port=settings.db_port,
             database=settings.db_name,
         )
+        pool_size, overflow = 4, 2
+        self.capacity = pool_size + overflow
         self.engine = create_engine(
             url,
             pool_pre_ping=True,
-            pool_size=4,
-            max_overflow=2,
+            pool_size=pool_size,
+            max_overflow=overflow,
             pool_timeout=8,
             connect_args={
                 "connect_timeout": settings.db_connect_timeout,
@@ -72,7 +75,7 @@ class Database:
     def ready(self, *models: type[Base]) -> bool:
         """Check table access with the service role without fetching records."""
         try:
-            with self.sessions() as session:
+            with dependency_span("postgresql readiness"), self.sessions() as session:
                 for model in models:
                     session.execute(select(model).limit(0))
         except SQLAlchemyError:
@@ -86,11 +89,12 @@ class Database:
 async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
     # Keep credentials, SQL text and user input out of logs.
     cause = getattr(exc, "orig", exc)
-    logging.getLogger("uvicorn.error.database").error(
-        "Transaction failed category=%s sqlstate=%s",
-        type(cause).__name__,
-        getattr(cause, "sqlstate", None),
-    )
+    if (
+        isinstance(exc, PoolTimeout)
+        or getattr(cause, "sqlstate", None) == "57014"
+        or "timeout" in str(cause).lower()
+    ):
+        request.app.state.metrics.timeouts.inc()
     return JSONResponse(
         status_code=503,
         content={

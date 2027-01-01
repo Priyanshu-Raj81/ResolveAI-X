@@ -1,7 +1,6 @@
 """Cache only aggregate operational counts. Checkout never reads Redis."""
 
 import json
-import logging
 from typing import Literal
 
 from redis import Redis
@@ -9,10 +8,10 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 from redis.retry import Retry
 
+from observability.tracing import dependency_span
 from order_service.store import status_counts
 from storage.database import Database, Settings
 
-logger = logging.getLogger("uvicorn.error.order")
 KEY = "resolveai-x:v1:order-counts"
 ORDER_STATUSES = {"pending", "uncertain", "confirmed", "declined", "conflict"}
 
@@ -45,13 +44,15 @@ class CountsCache:
 
     def invalidate(self) -> None:
         try:
-            self.client.delete(KEY)
+            with dependency_span("redis DELETE"):
+                self.client.delete(KEY)
         except RedisError:
-            logger.warning("Order count cache invalidation unavailable")
+            return  # TTL bounds stale counts when Redis is unavailable.
 
     def available(self) -> bool:
         try:
-            return self.client.ping()
+            with dependency_span("redis PING"):
+                return self.client.ping()
         except RedisError:
             return False
 
@@ -59,7 +60,8 @@ class CountsCache:
         self, db: Database
     ) -> tuple[dict[str, int], Literal["hit", "miss", "bypass"]]:
         try:
-            cached = self.client.get(KEY)
+            with dependency_span("redis GET"):
+                cached = self.client.get(KEY)
             cached_counts = json.loads(cached) if cached is not None else None
         except (ValueError, RedisError):
             return status_counts(db), "bypass"
@@ -69,7 +71,8 @@ class CountsCache:
 
         counts = status_counts(db)
         try:
-            self.client.set(KEY, json.dumps(counts), ex=self.ttl)
+            with dependency_span("redis SET"):
+                self.client.set(KEY, json.dumps(counts), ex=self.ttl)
         except RedisError:
             return counts, "bypass"
         return counts, "miss"

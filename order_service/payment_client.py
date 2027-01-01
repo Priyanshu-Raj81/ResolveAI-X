@@ -6,6 +6,7 @@ from pydantic import Field, HttpUrl, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from checkout import CheckoutRequest, PaymentResult
+from observability.tracing import call_payment
 
 
 class PaymentSettings(BaseSettings):
@@ -18,7 +19,7 @@ class PaymentSettings(BaseSettings):
 
 async def payment_is_ready(client: httpx.AsyncClient) -> bool:
     try:
-        response = await client.get("/ready")
+        response = await call_payment(client, "GET", "/ready")
         if response.status_code != 200:
             return False
         body = response.json()
@@ -32,7 +33,9 @@ async def request_payment(
 ) -> tuple[int, PaymentResult]:
     """Map downstream failures to safe errors without forwarding response bodies."""
     try:
-        response = await client.post("/payments", json=order.model_dump(mode="json"))
+        response = await call_payment(
+            client, "POST", "/payments", json=order.model_dump(mode="json")
+        )
     except httpx.TimeoutException as exc:
         raise HTTPException(504, "Payment service timed out.") from exc
     except httpx.RequestError as exc:

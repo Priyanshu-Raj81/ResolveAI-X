@@ -1,6 +1,5 @@
 """Simulate a payment inside a transaction owned by Payment."""
 
-import logging
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -20,10 +19,10 @@ from checkout import (
     PaymentResult,
     invalid_request,
 )
+from observability.http import instrument
+from observability.tracing import dependency_span
 from storage.database import Database, Settings, database_error
 from storage.models import Payment
-
-logger = logging.getLogger("uvicorn.error.payment")
 
 
 def load_matching_payment(
@@ -57,7 +56,7 @@ def record_payment(
         .on_conflict_do_nothing()
         .returning(Payment)
     )
-    with db.sessions.begin() as session:
+    with dependency_span("postgresql transaction"), db.sessions.begin() as session:
         payment = session.scalar(insert_payment)
         if payment is None:
             payment = load_matching_payment(session, order, key)
@@ -80,6 +79,7 @@ def create_app() -> FastAPI:
             yield
         finally:
             app.state.db.close()
+            app.state.traces.shutdown()
 
     app = FastAPI(title="ResolveAI-X Payment", version=VERSION, lifespan=lifespan)
     app.add_exception_handler(RequestValidationError, invalid_request)
@@ -114,11 +114,10 @@ def create_app() -> FastAPI:
         key = order.bind_key(idempotency_key, "payment")
         status_code, result = record_payment(app.state.db, order, key)
         response.status_code = status_code
-        logger.info(
-            "Synthetic payment order_id=%s status=%s", order.order_id, result.status
-        )
         return result
 
+    app.state.tables = (Payment,)
+    instrument(app, "payment")
     return app
 
 
