@@ -1,0 +1,22 @@
+name: resolveai-x-knowledge
+services:
+  knowledge:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: rx_knowledge
+      POSTGRES_DB: resolveai_x_knowledge
+      POSTGRES_PASSWORD_FILE: /run/secrets/knowledge
+    secrets: [knowledge]
+    ports: ["127.0.0.1:${RX_KB_PORT:-55434}:5432"]
+    volumes:
+      - documents:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rx_knowledge", "-d", "resolveai_x_knowledge"]
+      interval: 3s
+      timeout: 4s
+      retries: 60
+volumes:
+  documents:
+secrets:
+  knowledge:
+    file: ./.rx-knowledge/password

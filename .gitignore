@@ -33,3 +33,4 @@ Thumbs.db
 # Private monitoring credentials and disposable lab state
 .rx-monitor/
 .rx-lab/
+.rx-knowledge/

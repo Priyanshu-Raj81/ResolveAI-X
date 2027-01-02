@@ -1,0 +1,84 @@
+[
+  {
+    "query": "All SQLAlchemy connections checked out and requests queued",
+    "relevant": [
+      "database-pool"
+    ]
+  },
+  {
+    "query": "How do I reconcile an uncertain charge after a timeout?",
+    "relevant": [
+      "payment-failure"
+    ]
+  },
+  {
+    "query": "Order counts always bypass cache and ping fails",
+    "relevant": [
+      "redis-failure"
+    ]
+  },
+  {
+    "query": "Checkout p95 response time is climbing",
+    "relevant": [
+      "high-latency"
+    ]
+  },
+  {
+    "query": "Process killed with exit code 137 and growing RSS",
+    "relevant": [
+      "memory-exhaustion"
+    ]
+  },
+  {
+    "query": "Worker consumes every processor core with little traffic",
+    "relevant": [
+      "high-cpu"
+    ]
+  },
+  {
+    "query": "Payment timeout environment variable rejected at validation",
+    "relevant": [
+      "configuration"
+    ]
+  },
+  {
+    "query": "New release fails readiness after schema migration",
+    "relevant": [
+      "deployment"
+    ]
+  },
+  {
+    "query": "Docker cannot bind an occupied localhost port",
+    "relevant": [
+      "startup"
+    ]
+  },
+  {
+    "query": "503 Service Unavailable during checkout",
+    "relevant": [
+      "http-503"
+    ]
+  },
+  {
+    "query": "Payment unreachable with HTTP 503",
+    "relevant": [
+      "http-503",
+      "payment-failure"
+    ]
+  },
+  {
+    "query": "Slow order responses during SQL pool saturation",
+    "relevant": [
+      "database-pool",
+      "high-latency"
+    ]
+  },
+  {
+    "query": "How do I bake sourdough bread?",
+    "relevant": []
+  },
+  {
+    "query": "What is the capital of Japan?",
+    "relevant": []
+  }
+]
