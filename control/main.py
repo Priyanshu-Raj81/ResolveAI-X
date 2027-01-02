@@ -5,15 +5,15 @@ import secrets
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from checkout import VERSION, Health
-from control import store
+from control import dependencies, store
 from control.filtering import Notification
 from observability.http import instrument
 
@@ -96,6 +96,18 @@ def create_app(
     @app.patch("/incidents/{incident_id}", dependencies=[Depends(authorize)])
     def update(incident_id: int, change: Update):
         return store.transition(path, incident_id, change.status)
+
+    @app.get("/dependencies")
+    def dependencies_view(
+        focus: str = "order",
+        trace_id: Annotated[
+            str | None, Query(pattern=r"^[0-9a-f]{16}([0-9a-f]{16})?$")
+        ] = None,
+        incident_id: int | None = None,
+    ):
+        graph = dependencies.build_graph(dependencies.read_traces(trace_id))
+        events = incidents() if incident_id is not None else []
+        return dependencies.analyze(graph, focus, events, incident_id)
 
     return app
 

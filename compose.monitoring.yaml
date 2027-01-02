@@ -9,7 +9,9 @@ services:
   control:
     build: .
     command: ["control.main:app"]
-    environment: *export
+    environment:
+      <<: *export
+      RX_JAEGER_URL: http://jaeger:16686
     secrets: [webhook]
     volumes:
       - journal:/app/state
