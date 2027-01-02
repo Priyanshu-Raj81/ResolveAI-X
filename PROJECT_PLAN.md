@@ -19,8 +19,9 @@ Phase 2 adds persistent PostgreSQL storage, replay-safe checkout and Redis
 operational counts to the Phase 1 APIs. See the [database diagram](docs/architecture/database.md)
 and [project status](PROJECT_STATUS.md). Phase 3 adds [observability and a local
 incident journal](docs/architecture/observability.md), deterministic diagnoses
-and [disposable fault exercises](docs/development/phase_03.md). Agent workflows
-and automated remediation remain future work.
+and [disposable fault exercises](docs/development/phase_03.md). Phase 4 adds a
+[trace-derived dependency graph and local knowledge base](docs/architecture/phase_04.md).
+Agent workflows and automated remediation remain future work.
 
 ## Objectives and distinguishing features
 
@@ -53,8 +54,7 @@ and automated remediation remain future work.
 | Operator experience | React with TypeScript for evidence review, approval and recovery history |
 | Evaluation | Python tests, deterministic incident fixtures, ResolveBench and ResolveShield |
 
-Choose the retrieval index and model after establishing a baseline with
-fixtures. Default to local test doubles. Document major decisions when made.
+Phase 4 uses exact pgvector search and local MiniLM embeddings. Compare future changes against the labeled baseline. Default to local test doubles. Document major decisions when made.
 See [development requirements](requirements-dev.txt) for the current tools.
 
 ## Target architecture
@@ -112,8 +112,8 @@ when the next phase is requested.
 | 0. Initialization | Local Git, Python environment, Ruff, plan and working agreements | Verify isolated Python and dependencies, check ignore rules and documentation, review and commit the intended files |
 | 1. Checkout baseline | Local Order and Payment APIs, temporary checkout and Docker Compose | Place a synthetic order, retry with the same ID, exercise decline and validation, and verify controlled responses to failures, timeouts and invalid replies |
 | 2. PostgreSQL and Redis | Service-owned records, migrations, idempotency and optional operational caching | Verify concurrent retries, reconciliation after a lost reply, rollback, readiness and cache fallback on disposable infrastructure |
-| 3. Observability | Correlated logs, metrics, traces, dependency graph and detection | Inject a reversible payment delay, follow one order across services, detect the incident and observe the alert clear after reset |
-| 4. Investigation | Read-only LangGraph workflow, curated RAG and competing hypotheses | Replay two incidents with similar symptoms, cite supporting and conflicting evidence, and abstain on an incomplete trace |
+| 3. Observability | Correlated logs, metrics, traces and detection | Inject a reversible payment delay, follow one order across services, detect the incident and observe the alert clear after reset |
+| 4. Service dependency graph and RAG | NetworkX impact analysis and a versioned PostgreSQL runbook index | Verify directed traversal from traces, distinguish correlation from causation and compare semantic and hybrid search with citations and negative controls |
 | 5. Experimentation | Isolated lab and risk decisions | Compare control and candidate runs, reject a harmful candidate and demonstrate that the original sandbox is unchanged |
 | 6. Controlled action | Independent gateway, approval, restricted execution and audit | Deny missing, expired, changed and replayed requests. Execute a permitted action once and demonstrate authorized rollback |
 | 7. Recovery and memory | Independent verifier and searchable outcome history | Check service and end-to-end signals over a defined window. Keep an incident open on regression and retrieve both failed and successful outcomes |

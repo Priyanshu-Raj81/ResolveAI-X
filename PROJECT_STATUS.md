@@ -1,6 +1,27 @@
 # Project status
 
-**2027-01-01 | Phase 3 complete | Monitoring and incident simulation | Version 0.3.0**
+**2027-01-02 | Phase 4 complete | Dependency graph and local retrieval | Version 0.4.0**
+
+## Phase 4
+
+- [Graph API](control/dependencies.py) reads bounded Jaeger samples, separates
+  configured monitoring links and estimates possible caller impact. Alert
+  timing and graph proximity are evidence for investigation only.
+- [Knowledge commands](knowledge/__main__.py) load reviewed runbooks, use
+  the CPU Sentence Transformers MiniLM ONNX model and rank cited passages
+  with pgvector and PostgreSQL full-text search. No agent or external
+  document processing was introduced.
+- [Setup and evaluation](docs/development/phase_04.md) and
+  [architecture](docs/architecture/phase_04.md) describe local use.
+  Ten runbooks produced 70 chunks and repeat indexing published zero.
+  At K=3 both methods reached 1.0 recall and 0.3889 precision. Semantic
+  MRR was 1.0 and hybrid MRR was 0.9583. Both abstained twice.
+- Eight Phase 4 tests passed against a private PostgreSQL instance.
+  The supplemental 82-test run passed with 102 deprecation warnings from
+  the temporary TCP Redis double. Docker Desktop returned HTTP 500, so
+  the normal Compose test fixture and real Redis were unavailable.
+  Temporary Jaeger verified four checkout edges and the Control journal link.
+- No checkout database, migration or shared Docker engine changes were needed.
 
 ## Phase 3
 

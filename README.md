@@ -1,11 +1,19 @@
 # ResolveAI-X
 
-ResolveAI-X is a student project for investigating IT incidents. Phase 3
-adds monitoring and a disposable incident lab to the synthetic checkout.
+ResolveAI-X is a student project for investigating IT incidents. Phase 4
+adds dependency analysis and local technical runbook search to the monitored checkout.
 The Order API calls the Payment API over HTTP and confirms an order only
 after checking the reply. PostgreSQL stores synthetic orders, payment results
 and retry keys. Redis caches aggregate order counts. No real payment provider,
 customer data or AI agent is involved.
+
+## Dependency analysis and local retrieval
+
+Follow the [Phase 4 guide](docs/development/phase_04.md) to start the
+separate pgvector database, verify the local model, index ten runbooks
+and reproduce the benchmark. The Control API exposes GET /dependencies.
+The [architecture](docs/architecture/phase_04.md) explains how observed
+calls, possible impact and source citations are represented.
 
 ## Monitoring and incidents
 
@@ -77,9 +85,11 @@ Run `docker compose down` to stop the supporting containers. See the
 
 Start Docker Desktop first. Tests launch a temporary local PostgreSQL and
 Redis project with fresh credentials and loopback ports. They work without
-the development stack. Install requirements-dev.txt in the virtual environment.
+the development stack. Install requirements-dev.txt in the virtual environment
+and prepare the local model once before running tests.
 
 ```powershell
+.\.venv\Scripts\python.exe -m knowledge.prepare
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\ruff.exe check .

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2027-01-02 | Phase 4 | 0.4.0
+
+- Add a directed NetworkX graph API to Control using Jaeger evidence,
+  upstream impact, common dependencies and relative alert onsets.
+- Add ten versioned runbooks and local retrieval with Sentence Transformers,
+  pgvector, full-text ranking, metadata filters and section citations.
+- Add labeled retrieval evaluation, a separate knowledge database and
+  tests covering version history, atomic publication, graph and search.
+
 ## 2027-01-01 | Phase 3 | 0.3.0
 
 - Correlate checkout logs, metrics, HTTP calls, PostgreSQL and Redis spans.

@@ -1,0 +1,144 @@
+{
+  "semantic": {
+    "k": 3,
+    "positives": 12,
+    "negatives": 2,
+    "precision": 0.3889,
+    "recall": 1.0,
+    "mrr": 1.0,
+    "correct_abstentions": 2,
+    "mean_ms": 20.21,
+    "median_ms": 19.39,
+    "rankings": [
+      [
+        "database-pool",
+        "high-latency"
+      ],
+      [
+        "payment-failure",
+        "database-pool"
+      ],
+      [
+        "redis-failure",
+        "payment-failure"
+      ],
+      [
+        "high-latency",
+        "high-cpu",
+        "http-503"
+      ],
+      [
+        "memory-exhaustion"
+      ],
+      [
+        "high-cpu",
+        "high-latency"
+      ],
+      [
+        "configuration",
+        "payment-failure",
+        "database-pool"
+      ],
+      [
+        "deployment",
+        "configuration"
+      ],
+      [
+        "startup",
+        "configuration"
+      ],
+      [
+        "http-503",
+        "configuration",
+        "payment-failure"
+      ],
+      [
+        "http-503",
+        "payment-failure",
+        "configuration"
+      ],
+      [
+        "high-latency",
+        "database-pool",
+        "high-cpu"
+      ],
+      [],
+      []
+    ]
+  },
+  "hybrid": {
+    "k": 3,
+    "positives": 12,
+    "negatives": 2,
+    "precision": 0.3889,
+    "recall": 1.0,
+    "mrr": 0.9583,
+    "correct_abstentions": 2,
+    "mean_ms": 16.92,
+    "median_ms": 16.12,
+    "rankings": [
+      [
+        "database-pool",
+        "high-latency",
+        "redis-failure"
+      ],
+      [
+        "payment-failure",
+        "database-pool",
+        "configuration"
+      ],
+      [
+        "redis-failure",
+        "payment-failure",
+        "deployment"
+      ],
+      [
+        "high-latency",
+        "http-503",
+        "high-cpu"
+      ],
+      [
+        "memory-exhaustion",
+        "deployment",
+        "startup"
+      ],
+      [
+        "high-cpu",
+        "deployment",
+        "high-latency"
+      ],
+      [
+        "payment-failure",
+        "configuration",
+        "database-pool"
+      ],
+      [
+        "deployment",
+        "configuration",
+        "http-503"
+      ],
+      [
+        "startup",
+        "configuration",
+        "http-503"
+      ],
+      [
+        "http-503",
+        "payment-failure",
+        "configuration"
+      ],
+      [
+        "http-503",
+        "payment-failure",
+        "configuration"
+      ],
+      [
+        "database-pool",
+        "high-latency",
+        "high-cpu"
+      ],
+      [],
+      []
+    ]
+  }
+}
